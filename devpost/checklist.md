@@ -180,6 +180,15 @@ Edit outcome: offered (the `tiny` threshold), deferred; no change.
 Reflection: not asked; Isaac's note on his role is recorded above as a fact about the process.
 Activity mode: recap. Map at `devpost/app-map.html` (commit e0b1644 snapshot), checked at 1100px light and 390px dark, no sideways scroll, works without scripts.
 
+## Submission
+
+- [x] Submitted to Build With AI: Basics on Devpost, Sun Oct 25 (evening), a day ahead of the deadline (Mon Oct 26 17:00 ET, which is Tue Oct 27 00:00 EAT). Isaac wrote the submission text and recorded the narration himself, as the rules require.
+- Demo video: 2:55, under the rules' three minutes, [youtu.be/1NpsG322lKY](https://youtu.be/1NpsG322lKY). The app clips were re-recorded in dark mode. Shot 3's draft is a captioned simulation, and the statistics shot was cut. Isaac's two voice takes go over the cut with `final-mix.sh`, with optional RNNoise blended with the original voice. The narration page (`demo-video/concept-b/narration.html`) has a teleprompter that follows the cut and records takes in the browser.
+- Repo: [github.com/cmplx-xyttmt/acu-primer](https://github.com/cmplx-xyttmt/acu-primer), public, final commit `19c6d87` (Oct 25, 19:52). It has the MIT license, a CC BY-SA note for the OpenIntro lessons, OSTEP removed from the history, and a README for judges that links the video.
+- Live site: deployed Oct 25 in the review's B1 order (remote migrations 0002 to 0005, deploy, remote import). Tower of Hanoi is signed off, and whole subjects can be imported from content folders.
+- Not recorded yet: the Devpost project link. Add it here when you have it.
+- After the submission: the Later entries under Revisions (drafting on the server, learning from review suggestions, a glossary, visual explorations, the improvements page's leftovers) and the ideas in WEEK.md bet 1 (posting courses, creators earning from them, the mobile app with spaced repetition). The Sun Nov 1 block gets a 30-min "what's next" note.
+
 ## Revisions
 - The router is `src/app/router.svelte.ts`, not `router.ts` — Svelte 5 runes (reactive `$state`) only work in `.svelte` and `.svelte.ts` files.
 - Added `src/app/player/Player.svelte` (loads the course, switches between name entry, overview and modules) and `src/worker/http.ts` (the `json()` helper) — neither was in the file structure; both keep the listed files small.

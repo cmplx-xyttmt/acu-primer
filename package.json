@@ -18,7 +18,11 @@
     "db:migrate:remote": "wrangler d1 migrations apply acu-primer --remote -c wrangler.jsonc",
     "import:local": "tsx scripts/import-lesson.ts --local",
     "import:remote": "tsx scripts/import-lesson.ts --remote",
-    "export:subject": "tsx scripts/export-subject.ts"
+    "export:subject": "tsx scripts/export-subject.ts",
+    "cards:local": "tsx scripts/push-cards.ts --local",
+    "cards:remote": "tsx scripts/push-cards.ts --remote",
+    "reviews:local": "tsx scripts/record-reviews.ts --local",
+    "reviews:remote": "tsx scripts/record-reviews.ts --remote"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.60.1",

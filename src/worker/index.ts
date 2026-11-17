@@ -7,6 +7,7 @@ import { json } from "./http.ts";
 import { getChapter } from "./routes/chapters.ts";
 import { getSubject, getSubjects } from "./routes/subjects.ts";
 import { postEvents } from "./routes/events.ts";
+import { getCards, getStats, putCards, postReviews } from "./routes/recall.ts";
 import { getBudget, putChapter, postSource, postDraft, postRevise, postEdit, postSubject, putSubject, postChapter, postBook, postContents, deleteThing } from "./routes/drafting.ts";
 import {
   listSubjects,
@@ -36,6 +37,10 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/subjects$/, getSubjects],
   ["GET", new RegExp(`^/api/subjects/${id}$`), getSubject],
   ["POST", /^\/api\/events$/, postEvents],
+  ["GET", /^\/api\/author\/cards$/, getCards],
+  ["PUT", /^\/api\/author\/cards$/, putCards],
+  ["GET", /^\/api\/author\/cards\/stats$/, getStats],
+  ["POST", /^\/api\/author\/cards\/reviews$/, postReviews],
   ["GET", /^\/api\/author\/subjects$/, listSubjects],
   ["POST", /^\/api\/author\/subjects$/, postSubject],
   ["POST", /^\/api\/author\/books$/, postBook],

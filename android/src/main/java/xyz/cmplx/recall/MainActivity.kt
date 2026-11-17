@@ -1,0 +1,118 @@
+package xyz.cmplx.recall
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import xyz.cmplx.recall.ui.BottomBar
+import xyz.cmplx.recall.ui.DecksScreen
+import xyz.cmplx.recall.ui.GameScreen
+import xyz.cmplx.recall.ui.GamesScreen
+import xyz.cmplx.recall.ui.Notes
+import xyz.cmplx.recall.ui.RecallTheme
+import xyz.cmplx.recall.ui.ReviewScreen
+import xyz.cmplx.recall.ui.SessionScreen
+import xyz.cmplx.recall.ui.SetupScreen
+import xyz.cmplx.recall.ui.StatsScreen
+
+/**
+ * The app's single Activity (an Activity is one screen Android can launch). With Compose there is no
+ * XML layout: setContent hands Android a composable function, and the screens below switch on state.
+ * Which screen shows is `state.screen` (see Screen in RecallViewModel.kt for why it lives there).
+ */
+class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalLayoutApi::class) // WindowInsets.isImeVisible
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Draw behind the status and navigation bars; the Column below pads itself with safeDrawingPadding.
+        enableEdgeToEdge()
+        setContent {
+            RecallTheme {
+                // viewModel() returns the same RecallViewModel across rotations, creating it the first time.
+                val vm: RecallViewModel = viewModel()
+                // collectAsStateWithLifecycle turns the StateFlow into Compose state, and stops
+                // collecting while the app is in the background.
+                val state by vm.state.collectAsStateWithLifecycle()
+
+                // Runs each time the app comes to the foreground: the "pull on open".
+                LifecycleStartEffect(Unit) {
+                    vm.refresh()
+                    onStopOrDispose { }
+                }
+
+                if (!state.configured || state.editingSettings) {
+                    // The back gesture leaves Settings instead of closing the app.
+                    BackHandler(enabled = state.editingSettings) { vm.closeSettings() }
+                    SetupScreen(
+                        initialUrl = state.serverUrl,
+                        initialPassphrase = state.passphrase,
+                        canCancel = state.configured,
+                        onSave = vm::saveSettings,
+                        onCancel = vm::closeSettings,
+                    )
+                    return@RecallTheme
+                }
+
+                val screen = state.screen
+                // Back stops a session or game, closes a summary, or returns to Review from another tab.
+                // On the Review tab it isn't intercepted, so back leaves the app as usual.
+                BackHandler(enabled = screen != Screen.Home(Tab.REVIEW)) { vm.back() }
+
+                // safeDrawingPadding keeps everything off the system bars and the keyboard.
+                Column(Modifier.fillMaxSize().background(Notes.current.page).safeDrawingPadding()) {
+                    val body = Modifier.weight(1f)
+                    // `when` on a sealed interface must cover every case, so a new Screen can't be forgotten here.
+                    when (screen) {
+                        is Screen.Home -> when (screen.tab) {
+                            Tab.REVIEW -> ReviewScreen(
+                                state = state,
+                                onAnswer = vm::answer,
+                                onSync = vm::refresh,
+                                onSettings = vm::openSettings,
+                                modifier = body,
+                            )
+                            Tab.DECKS -> DecksScreen(state, onStart = vm::startSession, onRefresh = vm::loadStats, modifier = body)
+                            Tab.GAMES -> GamesScreen(onStart = vm::startGame, modifier = body)
+                            Tab.STATS -> StatsScreen(state, onRefresh = vm::loadStats, modifier = body)
+                        }
+                        is Screen.Session -> SessionScreen(
+                            run = screen.run,
+                            onAnswer = vm::sessionAnswer,
+                            onStop = vm::stopSession,
+                            onClose = vm::closeSession,
+                            modifier = body,
+                        )
+                        is Screen.Game -> GameScreen(
+                            play = screen.play,
+                            decks = state.decks,
+                            onPick = vm::playCard,
+                            onAnswer = vm::gameAnswer,
+                            onStop = vm::stopGame,
+                            onAgain = { vm.startGame(screen.play.kind) },
+                            onDone = vm::closeGame,
+                            modifier = body,
+                        )
+                    }
+                    // The tabs show on the home screens only, and hide while the keyboard is open
+                    // (a number card) so the card keeps the room.
+                    if (screen is Screen.Home && !WindowInsets.isImeVisible) {
+                        BottomBar(screen.tab, onSelect = vm::selectTab)
+                    }
+                }
+            }
+        }
+    }
+}

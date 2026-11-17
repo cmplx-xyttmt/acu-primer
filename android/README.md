@@ -1,0 +1,64 @@
+# Recall for Android
+
+The phone client for Recall, the spaced-repetition tool in acu-primer (on the phone: "Acu Recall").
+It shows one card at a time,
+grades it with the Leitner rules in `forgetting/CONTRACT.md`, and syncs with the Worker's
+`/api/author/cards` routes (behind the author passphrase).
+
+It works offline. The last card list is cached on the phone, answers update the queue right away,
+and reviews wait in an outbox until the server takes them. The footer shows how many are waiting.
+
+Four tabs along the bottom:
+
+- **Review**: the queue (due cards, then practice). The default.
+- **Decks**: each deck with its stats and a "Start session" button. A session goes through every
+  unflagged card in the deck, weakest first, with the card's source on top, and every answer counts
+  (CONTRACT.md > Deck sessions). Stop any time; the summary lists missed cards with their sources.
+- **Games**: Hand, Patience and Sprint, from `forgetting/games-research.html`. A game answer counts
+  toward the schedule only when the card is due; otherwise it's practice. Patience is always practice.
+- **Stats**: Known and Recall (last 14 days) per deck and in total, from `GET /api/author/cards/stats`,
+  cached for offline.
+
+Kotlin, Jetpack Compose and Material 3, one Gradle module, no networking library
+(HttpURLConnection and org.json, both built into Android).
+
+## Where things are
+
+- `src/main/java/xyz/cmplx/recall/Leitner.kt`: the scheduling rules, the queue order and answer
+  checking, in plain Kotlin. The tests in `src/test` cover it.
+- `Rounds.kt`: deck session order, the summary counts, the stats wording, and the game rules (which
+  cards each game deals, the fallbacks, Hand's bot, Sprint's best). Plain Kotlin, tested in `src/test`.
+- `Markup.kt`: splits card text into prose, `inline code` and fenced blocks.
+- `Store.kt`: settings, the card cache, the outbox, the stats cache, this phone's last 14 days of
+  reviews (for the games), Sprint's best, JSON conversion.
+- `Api.kt`: the three HTTP calls.
+- `RecallViewModel.kt`: the app's state, the sync logic, and navigation: `Screen` is a sealed
+  interface in the state (a tab, a deck session or a game), and `MainActivity` switches on it.
+- `ui/`: the theme (the Notebook colours), `CardFace.kt` (one card and its answer controls, shared by
+  Review, sessions and games), the setup, review, home tab, session and game screens, and `Motion.kt`
+  (the card flip and the right/wrong pulse).
+
+## Build
+
+You need the Android SDK at `~/Library/Android/sdk` (see `local.properties`) and Java 17 or newer.
+
+```sh
+cd android
+./gradlew test assembleDebug
+```
+
+The APK lands at `build/outputs/apk/debug/recall-debug.apk`.
+
+## Install
+
+With the phone connected over USB (or wireless debugging) and `adb devices` listing it:
+
+```sh
+adb install -r build/outputs/apk/debug/recall-debug.apk
+```
+
+`-r` replaces the installed app and keeps its data (settings, cache, outbox).
+
+On first launch it asks for the server URL (default `https://acu-primer.cmplxxyttmt.workers.dev`)
+and the author passphrase. Settings in the top bar changes them later. From the emulator, the local
+dev server is `http://10.0.2.2:5179`. Plain HTTP is allowed for that address only.

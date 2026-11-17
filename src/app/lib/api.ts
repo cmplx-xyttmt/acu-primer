@@ -3,6 +3,7 @@
 import type { AuthorLesson, AuthorSubject, ChapterResponse, SubjectCard } from "../../shared/lesson.ts";
 import type { StudentSummary } from "../../shared/events.ts";
 import type { Contents, NewBook } from "../../shared/bookPlan.ts";
+import type { CardState, Deck, DeckStats, Review, ScheduledCard } from "../../shared/recall.ts";
 
 export interface LoggedEvent {
   id: string;
@@ -77,6 +78,11 @@ function author<T>(url: string, init: RequestInit = {}) {
 }
 
 export const authorApi = {
+  cards: (day: string) => author<{ decks: Deck[]; cards: ScheduledCard[]; reviewedToday: number }>(`/api/author/cards?day=${day}`),
+  stats: (day: string) =>
+    author<{ decks: (DeckStats & { id: string; title: string })[]; total: DeckStats }>(`/api/author/cards/stats?day=${day}`),
+  sendReviews: (reviews: Review[]) =>
+    author<{ cards: (CardState & { id: string })[] }>("/api/author/cards/reviews", { method: "POST", body: JSON.stringify({ reviews }) }),
   subjects: () => author<{ subjects: AuthorSubject[] }>("/api/author/subjects").then((r) => r.subjects),
   createSubject: (s: { title: string; overview: string; brief: string }) =>
     author<{ id: string; slug: string }>("/api/author/subjects", { method: "POST", body: JSON.stringify(s) }),

@@ -168,6 +168,7 @@
     <h1>Your subjects</h1>
     {#if !newSubject}
       <span class="starts">
+        <a class="btn-secondary" href="/recall" onclick={(e) => go(e, "/recall")}>Recall</a>
         <a class="btn" href="/author/books/new" onclick={(e) => go(e, "/author/books/new")}><BookUp size={18} aria-hidden="true" />Start from a book</a>
         <button class="btn-secondary" onclick={() => (newSubject = { title: "", overview: "", preset: "", brief: "" })}><Plus size={18} aria-hidden="true" />New subject</button>
       </span>

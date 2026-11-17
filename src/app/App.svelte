@@ -12,6 +12,7 @@
   import StudentLog from "./author/StudentLog.svelte";
   import Session from "./author/Session.svelte";
   import BookStart from "./author/BookStart.svelte";
+  import Recall from "./author/Recall.svelte";
 
   // Students: / (subjects) → /s/<subject> (chapters) → /s/<subject>/<chapter> (the player).
   const chapterMatch = $derived(route.path.match(/^\/s\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/));
@@ -23,6 +24,7 @@
   const logMatch = $derived(route.path.match(/^\/author\/chapters\/([a-z0-9-]+)\/log\/?$/));
   const logParams = $derived(logMatch ? new URLSearchParams(route.search) : null);
   const newBook = $derived(/^\/author\/books\/new\/?$/.test(route.path));
+  const recall = $derived(/^\/recall\/?$/.test(route.path));
 
   // Links from the Oct 16 deploy, before subjects: /c/<chapter>. Only these two chapters existed.
   const OLD_CHAPTERS: Record<string, string> = { "openintro-sampling": "/s/openintro-statistics/openintro-sampling" };
@@ -35,7 +37,13 @@
   });
 </script>
 
-{#if newBook}
+{#if recall}
+  <AuthorGate>
+    {#snippet children({ onLocked })}
+      <Recall {onLocked} />
+    {/snippet}
+  </AuthorGate>
+{:else if newBook}
   <AuthorGate>
     {#snippet children({ onLocked })}
       <BookStart {onLocked} />

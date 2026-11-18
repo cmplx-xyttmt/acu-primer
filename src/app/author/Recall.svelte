@@ -183,6 +183,7 @@
       else if (revealed && (e.key === "3" || e.key === "Enter")) grade("good");
     } else if (current.type === "choice" && picked === null && /^[1-6]$/.test(e.key)) choose(Number(e.key) - 1);
     else if (current.type === "info" && e.key === "Enter") grade("seen");
+    else if (current.type === "info" && e.key === "l") grade("later");
     else if (result && e.key === "Enter") grade(result);
   }
 
@@ -253,7 +254,7 @@
   {:else if view === "summary" && session}
     <section class="deck">
       <div class="meta"><span class="label">{deckTitle(session.deck)} session</span></div>
-      <p class="stat">{session.done.length} of {session.ids.length} answered: {count("good", "right")} right, {count("hard")} hard, {count("again", "wrong")} missed, {count("seen")} read.</p>
+      <p class="stat">{session.done.length} of {session.ids.length} answered: {count("good", "right")} right, {count("hard")} hard, {count("again", "wrong")} missed, {count("seen")} read, {count("later")} later.</p>
       {#if deckStats(session.deck)}{@render statLine(deckStats(session.deck)!)}{/if}
     </section>
     {#if missed.length > 0}
@@ -327,7 +328,8 @@
             <button class="btn wide" onclick={() => (revealed = true)}>Show answer</button>
           {/if}
         {:else if current.type === "info"}
-          <button class="btn wide" onclick={() => grade("seen")}>Seen</button>
+          <button class="btn-secondary" onclick={() => grade("later")}>Later</button>
+          <button class="btn" onclick={() => grade("seen")}>Seen</button>
         {:else if result}
           <button class="btn wide" onclick={() => result && grade(result)}>Next</button>
         {:else if current.type === "number"}

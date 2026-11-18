@@ -22,6 +22,10 @@ class LeitnerTest {
         }
     }
 
+    @Test fun laterKeepsTheBoxAndComesBackTomorrow() {
+        assertEquals(CardState(3, d("2026-11-18")), Leitner.apply(state(3), Grade.LATER, day))
+    }
+
     @Test fun hardStaysInItsBox() {
         assertEquals(CardState(3, d("2026-11-21")), Leitner.apply(state(3), Grade.HARD, day))
     }

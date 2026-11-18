@@ -167,7 +167,10 @@ fun CardFace(
                 } else {
                     Text("Tap an option.", color = n.muted, fontFamily = FontFamily.SansSerif, fontSize = 14.sp)
                 }
-                else -> MainButton("Seen", { onAnswer(Grade.SEEN, null) }, Modifier.fillMaxWidth())
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PlainButton("Later", { onAnswer(Grade.LATER, null) }, Modifier.weight(1f))
+                    MainButton("Seen", { onAnswer(Grade.SEEN, null) }, Modifier.weight(1f))
+                }
             }
         }
     }

@@ -9,6 +9,10 @@ describe("Leitner schedule", () => {
     expect(schedule(state(3), "wrong", "2026-11-17", false)).toEqual(state(1, "2026-11-18"));
   });
 
+  it("later keeps the box and comes back tomorrow", () => {
+    expect(schedule(state(3), "later", "2026-11-17", false)).toEqual(state(3, "2026-11-18"));
+  });
+
   it("hard stays in its box and waits that box's interval", () => {
     expect(schedule(state(3), "hard", "2026-11-17", false)).toEqual(state(3, "2026-11-21"));
   });

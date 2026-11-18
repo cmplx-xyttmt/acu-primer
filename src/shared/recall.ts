@@ -31,7 +31,7 @@ export const CardUpload = z.strictObject({
   cards: z.array(Card).min(1).max(500),
 });
 
-export const GRADES = ["again", "hard", "good", "right", "wrong", "seen", "flag"] as const;
+export const GRADES = ["again", "hard", "good", "right", "wrong", "seen", "later", "flag"] as const;
 
 export const Review = z.strictObject({
   id: z.string().min(8).max(64),
@@ -71,6 +71,8 @@ export function schedule(state: CardState, grade: Grade, day: string, practice: 
   if (grade === "flag") return { ...state, flagged: true };
   if (practice) return state;
   if (grade === "again" || grade === "wrong") return { ...state, box: 1, due: addDays(day, INTERVALS[0]) };
+  // "later" is an info card not acted on yet (a reading not done): same box, back tomorrow.
+  if (grade === "later") return { ...state, due: addDays(day, 1) };
   if (grade === "hard") return { ...state, due: addDays(day, INTERVALS[state.box - 1]) };
   const box = Math.min(state.box + 1, INTERVALS.length);
   return { ...state, box, due: addDays(day, INTERVALS[box - 1]) };

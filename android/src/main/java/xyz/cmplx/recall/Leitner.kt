@@ -29,7 +29,7 @@ data class Card(
 /** The grades a review can carry, with the lowercase names the API uses. */
 enum class Grade(val wire: String) {
     AGAIN("again"), HARD("hard"), GOOD("good"),
-    RIGHT("right"), WRONG("wrong"), SEEN("seen"), FLAG("flag");
+    RIGHT("right"), WRONG("wrong"), SEEN("seen"), LATER("later"), FLAG("flag");
 
     companion object {
         fun fromWire(s: String): Grade? = entries.firstOrNull { it.wire == s }
@@ -59,6 +59,8 @@ object Leitner {
         if (practice) return state
         return when (grade) {
             Grade.AGAIN, Grade.WRONG -> CardState(1, day.plusDays(1), state.flagged)
+            // An info card not acted on yet (a reading not done): same box, back tomorrow.
+            Grade.LATER -> state.copy(due = day.plusDays(1))
             Grade.HARD -> state.copy(due = day.plusDays(interval(state.box).toLong()))
             Grade.GOOD, Grade.RIGHT, Grade.SEEN -> {
                 val box = minOf(state.box + 1, 5)

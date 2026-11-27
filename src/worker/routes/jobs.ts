@@ -1,0 +1,111 @@
+// The job agent's routes (Hacksgiving, Nov 2026).
+//
+//   /api/agent/*  the agent on the Sprite, through the Sprites gateway (auth.ts > agentGate)
+//   /api/jobs/*   the owner's app, signed in with Google (auth.ts > userGate)
+//
+// Both reach handlers with `owner` already decided, so every query is scoped to one person.
+
+import { ScanUpload, StatusChange, type Posting } from "../../shared/jobs.ts";
+import { json } from "../http.ts";
+import type { Ctx } from "../index.ts";
+
+export type OwnerCtx = Ctx; // the gate in index.ts has already set ctx.owner
+
+const now = () => new Date().toISOString();
+
+function badRequest(what: string, issues: { path: PropertyKey[]; message: string }[]): Response {
+  return json({ error: `Bad ${what}: ${issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}` }, 400);
+}
+
+// PUT /api/agent/scan: save one scan. Postings are upserted; the agent's data replaces what
+// was there, but the status stays, because the owner sets it from the app.
+export async function putScan({ env, request, owner }: OwnerCtx): Promise<Response> {
+  const parsed = ScanUpload.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("scan", parsed.error.issues);
+  const { run, postings, proposals } = parsed.data;
+  const at = now();
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO job_runs (owner, date, data, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (owner, date) DO UPDATE SET data = excluded.data, created_at = excluded.created_at`,
+    ).bind(owner, run.date, JSON.stringify(run), at),
+    ...postings.map((p) =>
+      env.DB.prepare(
+        `INSERT INTO job_postings (owner, id, data, readiness, dive, found, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (owner, id) DO UPDATE SET data = excluded.data, readiness = excluded.readiness,
+           dive = excluded.dive, updated_at = excluded.updated_at`,
+      ).bind(owner, p.id, JSON.stringify(p), Math.round(p.readiness.value), p.dive ? 1 : 0, p.found ?? run.date, at, at),
+    ),
+    ...proposals.map((c) =>
+      env.DB.prepare(
+        `INSERT INTO job_proposals (owner, ats, slug, data, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (owner, ats, slug) DO UPDATE SET data = excluded.data`,
+      ).bind(owner, c.ats, c.slug, JSON.stringify(c), at),
+    ),
+  ];
+  await env.DB.batch(stmts);
+  return json({ saved: { run: run.date, postings: postings.length, proposals: proposals.length } });
+}
+
+interface PostingRow {
+  id: string;
+  data: string;
+  status: string;
+  updated_at: string;
+}
+
+const toPosting = (r: PostingRow) => ({ ...(JSON.parse(r.data) as Posting), status: r.status, updatedAt: r.updated_at });
+
+// GET /api/agent/postings: what the agent has saved, with the owner's statuses, so it can skip
+// postings the owner marked skipped or closed.
+export async function getAgentPostings({ env, owner }: OwnerCtx): Promise<Response> {
+  const { results } = await env.DB.prepare("SELECT id, data, status, updated_at FROM job_postings WHERE owner = ?")
+    .bind(owner)
+    .all<PostingRow>();
+  return json({ postings: results.map(toPosting) });
+}
+
+// GET /api/jobs: the ranked list (deep-dive picks first, then by readiness), the latest run,
+// and pending company proposals. Skipped and closed postings are left out unless ?all=1.
+export async function getJobs({ env, url, owner }: OwnerCtx): Promise<Response> {
+  const all = url.searchParams.get("all") === "1";
+  const [postings, run, proposals] = await env.DB.batch<Record<string, unknown>>([
+    env.DB.prepare(
+      `SELECT id, data, status, updated_at FROM job_postings WHERE owner = ?
+       ${all ? "" : "AND status NOT IN ('skipped', 'closed')"}
+       ORDER BY dive DESC, readiness DESC`,
+    ).bind(owner),
+    env.DB.prepare("SELECT date, data FROM job_runs WHERE owner = ? ORDER BY date DESC LIMIT 1").bind(owner),
+    env.DB.prepare("SELECT data FROM job_proposals WHERE owner = ? AND status = 'pending'").bind(owner),
+  ]);
+  const last = run.results[0] as { data: string } | undefined;
+  return json({
+    postings: (postings.results as unknown as PostingRow[]).map(toPosting),
+    lastRun: last ? JSON.parse(last.data) : null,
+    proposals: proposals.results.map((r) => JSON.parse(r.data as string)),
+  });
+}
+
+// GET /api/jobs/:id
+export async function getJob({ env, owner }: OwnerCtx, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT id, data, status, updated_at FROM job_postings WHERE owner = ? AND id = ?")
+    .bind(owner, id)
+    .first<PostingRow>();
+  return row ? json(toPosting(row)) : json({ error: "No such job." }, 404);
+}
+
+// PATCH /api/jobs/:id  {status}
+export async function patchJob({ env, request, owner }: OwnerCtx, id: string): Promise<Response> {
+  const parsed = StatusChange.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("status", parsed.error.issues);
+  const res = await env.DB.prepare("UPDATE job_postings SET status = ?, updated_at = ? WHERE owner = ? AND id = ?")
+    .bind(parsed.data.status, now(), owner, id)
+    .run();
+  return res.meta.changes ? json({ id, status: parsed.data.status }) : json({ error: "No such job." }, 404);
+}
+
+// GET /api/me: who the token belongs to (the app shows it, and it's a cheap sign-in check).
+export async function getMe({ owner }: OwnerCtx): Promise<Response> {
+  return json({ email: owner });
+}

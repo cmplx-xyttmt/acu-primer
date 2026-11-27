@@ -1,0 +1,52 @@
+// The job agent's wire format (Hacksgiving, Nov 2026). The agent on the Sprite owns the shape
+// of a posting (its CLAUDE.md > Posting shape); the Worker checks only the fields it stores in
+// columns or the app relies on, and keeps the rest as-is.
+
+import { z } from "zod";
+
+export const JOB_STATUSES = ["new", "shortlisted", "dived", "applied", "skipped", "closed"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+export const Requirement = z
+  .object({
+    skill: z.string().min(1),
+    weight: z.enum(["must", "nice"]),
+    quote: z.string().min(1),
+    level: z.number().int().min(0).max(3),
+    score: z.number().min(0).max(100),
+    why: z.string(),
+  })
+  .passthrough();
+
+export const Posting = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/).max(120),
+    company: z.string().min(1),
+    title: z.string().min(1),
+    url: z.string().min(1),
+    target: z.enum(["edu", "systems"]),
+    requires: z.array(Requirement),
+    readiness: z.object({ value: z.number().min(0).max(100) }).passthrough(),
+    one_line: z.string(),
+    dive: z.boolean().optional(),
+    found: z.string().optional(),
+  })
+  .passthrough();
+export type Posting = z.infer<typeof Posting>;
+
+export const Proposal = z
+  .object({ company: z.string().min(1), ats: z.string().min(1), slug: z.string().min(1) })
+  .passthrough();
+
+export const Run = z
+  .object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ok: z.boolean(), summary: z.string() })
+  .passthrough();
+
+// PUT /api/agent/scan: one scan's results in one request.
+export const ScanUpload = z.object({
+  run: Run,
+  postings: z.array(Posting).max(500),
+  proposals: z.array(Proposal).max(100).default([]),
+});
+
+export const StatusChange = z.object({ status: z.enum(JOB_STATUSES) });

@@ -1,13 +1,14 @@
 // The Worker: everything under /api/. Static files (the Svelte app) are served before this
 // runs, per the "assets" block in wrangler.jsonc.
 
-import { authorGate } from "./auth.ts";
+import { agentGate, authorGate, userGate } from "./auth.ts";
 import { apiErrorMessage } from "./claude.ts";
 import { json } from "./http.ts";
 import { getChapter } from "./routes/chapters.ts";
 import { getSubject, getSubjects } from "./routes/subjects.ts";
 import { postEvents } from "./routes/events.ts";
 import { getCards, getStats, putCards, postReviews } from "./routes/recall.ts";
+import { getAgentPostings, getJob, getJobs, getMe, patchJob, putScan } from "./routes/jobs.ts";
 import { getBudget, putChapter, postSource, postDraft, postRevise, postEdit, postSubject, putSubject, postChapter, postBook, postContents, deleteThing } from "./routes/drafting.ts";
 import {
   listSubjects,
@@ -26,6 +27,7 @@ export interface Ctx {
   env: Env;
   url: URL;
   waitUntil: (work: Promise<unknown>) => void; // keeps background work going after the response
+  owner: string; // who the request is for: the Google email, or AGENT_OWNER; "" on open routes
 }
 
 type Handler = (ctx: Ctx, ...params: string[]) => Promise<Response>;
@@ -64,7 +66,38 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", new RegExp(`^/api/author/suggestions/${id}/withdraw$`), withdraw],
   ["GET", new RegExp(`^/api/author/chapters/${id}/students$`), students],
   ["GET", new RegExp(`^/api/author/chapters/${id}/student-events$`), studentLog],
+  // The job agent (routes/jobs.ts): the Sprite through the gateway, and the signed-in app.
+  ["PUT", /^\/api\/agent\/scan$/, putScan],
+  ["GET", /^\/api\/agent\/postings$/, getAgentPostings],
+  ["GET", /^\/api\/me$/, getMe],
+  ["GET", /^\/api\/jobs$/, getJobs],
+  ["GET", new RegExp(`^/api/jobs/${id}$`), getJob],
+  ["PATCH", new RegExp(`^/api/jobs/${id}$`), patchJob],
 ];
+
+// Which check a path needs. The author side takes the passphrase (the web app today) or a
+// Google sign-in (the phone, from Hacksgiving on); the job routes take Google only.
+async function gate(url: URL, request: Request, env: Env): Promise<{ ok: true; owner: string } | { ok: false; res: Response }> {
+  const p = url.pathname;
+  const auth = request.headers.get("authorization");
+  if (p.startsWith("/api/agent/")) {
+    const g = await agentGate(auth, env);
+    return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
+  }
+  if (p === "/api/me" || p === "/api/jobs" || p.startsWith("/api/jobs/")) {
+    const g = await userGate(auth, env);
+    return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
+  }
+  if (p.startsWith("/api/author/")) {
+    if (auth && !request.headers.has("x-author-passphrase")) {
+      const g = await userGate(auth, env);
+      return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
+    }
+    const g = await authorGate(url, request.headers.get("x-author-passphrase"), env.AUTHOR_PASSPHRASE);
+    return g.ok ? { ok: true, owner: "" } : { ok: false, res: json({ error: g.error }, g.status) };
+  }
+  return { ok: true, owner: "" };
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -73,11 +106,9 @@ export default {
       const match = url.pathname.match(pattern);
       if (!match || request.method !== method) continue;
       try {
-        if (url.pathname.startsWith("/api/author/")) {
-          const gate = await authorGate(url, request.headers.get("x-author-passphrase"), env.AUTHOR_PASSPHRASE);
-          if (!gate.ok) return json({ error: gate.error }, gate.status);
-        }
-        return await handler({ request, env, url, waitUntil: (work) => ctx.waitUntil(work) }, ...match.slice(1));
+        const g = await gate(url, request, env);
+        if (!g.ok) return g.res;
+        return await handler({ request, env, url, owner: g.owner, waitUntil: (work) => ctx.waitUntil(work) }, ...match.slice(1));
       } catch (err) {
         console.error(err);
         const readable = apiErrorMessage(err); // e.g. the Files API upload failing

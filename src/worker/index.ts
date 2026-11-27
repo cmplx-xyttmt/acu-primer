@@ -73,6 +73,7 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/jobs$/, getJobs],
   ["GET", new RegExp(`^/api/jobs/${id}$`), getJob],
   ["PATCH", new RegExp(`^/api/jobs/${id}$`), patchJob],
+  ["POST", new RegExp(`^/api/jobs/${id}/status$`), patchJob], // the phone: HttpURLConnection can't send PATCH
 ];
 
 // Which check a path needs. The author side takes the passphrase (the web app today) or a

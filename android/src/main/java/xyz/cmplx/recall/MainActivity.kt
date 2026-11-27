@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +24,8 @@ import xyz.cmplx.recall.ui.BottomBar
 import xyz.cmplx.recall.ui.DecksScreen
 import xyz.cmplx.recall.ui.GameScreen
 import xyz.cmplx.recall.ui.GamesScreen
+import xyz.cmplx.recall.ui.JobDetailScreen
+import xyz.cmplx.recall.ui.JobsScreen
 import xyz.cmplx.recall.ui.Notes
 import xyz.cmplx.recall.ui.RecallTheme
 import xyz.cmplx.recall.ui.ReviewScreen
@@ -46,6 +51,21 @@ class MainActivity : ComponentActivity() {
                 // collectAsStateWithLifecycle turns the StateFlow into Compose state, and stops
                 // collecting while the app is in the background.
                 val state by vm.state.collectAsStateWithLifecycle()
+                val scope = rememberCoroutineScope()
+
+                // Sign in with Google needs an Activity, so it runs here and hands the token to the ViewModel.
+                fun signIn(silent: Boolean) = scope.launch {
+                    try {
+                        vm.signedIn(GoogleAuth.signIn(this@MainActivity, silent))
+                    } catch (e: Exception) {
+                        vm.signInFailed(e.message ?: "Sign-in didn't finish.", silent)
+                    }
+                }
+
+                // The token ran out or the server refused it: renew it without any UI if possible.
+                LaunchedEffect(state.needsSignIn) {
+                    if (state.needsSignIn) signIn(silent = true)
+                }
 
                 // Runs each time the app comes to the foreground: the "pull on open".
                 LifecycleStartEffect(Unit) {
@@ -53,14 +73,17 @@ class MainActivity : ComponentActivity() {
                     onStopOrDispose { }
                 }
 
-                if (!state.configured || state.editingSettings) {
+                if (state.showSignIn || state.editingSettings) {
                     // The back gesture leaves Settings instead of closing the app.
                     BackHandler(enabled = state.editingSettings) { vm.closeSettings() }
                     SetupScreen(
                         initialUrl = state.serverUrl,
-                        initialPassphrase = state.passphrase,
-                        canCancel = state.configured,
-                        onSave = vm::saveSettings,
+                        email = state.email,
+                        error = state.signInError,
+                        canCancel = state.configured && state.signInError == null,
+                        onGoogle = { signIn(silent = false) },
+                        onSaveUrl = vm::saveServerUrl,
+                        onSignOut = vm::signOut,
                         onCancel = vm::closeSettings,
                     )
                     return@RecallTheme
@@ -84,6 +107,7 @@ class MainActivity : ComponentActivity() {
                                 onSettings = vm::openSettings,
                                 modifier = body,
                             )
+                            Tab.JOBS -> JobsScreen(state, onOpen = vm::openJob, onRefresh = vm::loadJobs, modifier = body)
                             Tab.DECKS -> DecksScreen(state, onStart = vm::startSession, onRefresh = vm::loadStats, modifier = body)
                             Tab.GAMES -> GamesScreen(onStart = vm::startGame, modifier = body)
                             Tab.STATS -> StatsScreen(state, onRefresh = vm::loadStats, modifier = body)
@@ -93,6 +117,12 @@ class MainActivity : ComponentActivity() {
                             onAnswer = vm::sessionAnswer,
                             onStop = vm::stopSession,
                             onClose = vm::closeSession,
+                            modifier = body,
+                        )
+                        is Screen.JobDetail -> JobDetailScreen(
+                            job = state.jobs.firstOrNull { it.id == screen.id },
+                            onBack = { vm.selectTab(Tab.JOBS) },
+                            onStatus = vm::setJobStatus,
                             modifier = body,
                         )
                         is Screen.Game -> GameScreen(

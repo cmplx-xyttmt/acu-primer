@@ -23,45 +23,53 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** First launch, and later the Settings screen: the server URL and the author passphrase. */
+/**
+ * First launch, and later Settings: sign in with Google, and the server URL. Signing in replaced
+ * the author passphrase in Nov 2026 (Hacksgiving); the Worker accepts the Google token everywhere.
+ */
 @Composable
 fun SetupScreen(
     initialUrl: String,
-    initialPassphrase: String,
+    email: String?,
+    error: String?,
     canCancel: Boolean,
-    onSave: (url: String, passphrase: String) -> Unit,
+    onGoogle: () -> Unit,
+    onSaveUrl: (String) -> Unit,
+    onSignOut: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val n = Notes.current
-    // rememberSaveable keeps what was typed across recomposition and also across rotation.
-    // `by` delegates to the State object, so reading `url` subscribes this composable to changes.
     var url by rememberSaveable { mutableStateOf(initialUrl) }
-    var passphrase by rememberSaveable { mutableStateOf(initialPassphrase) }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(n.page)
-            .safeDrawingPadding() // keep clear of the status bar, navigation bar and keyboard
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Label(if (canCancel) "Settings" else "Set up")
-        Text("AcuPrimer Recall", fontFamily = FontFamily.SansSerif, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = n.ink)
+        Text("Acu Recall", fontFamily = FontFamily.SansSerif, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = n.ink)
         Text(
-            "Cards and reviews sync with the acu-primer server. The passphrase is the author passphrase.",
+            "Your cards, reviews and the job agent's results sync with the acu-primer server. Sign in with the Google account the server knows.",
             fontFamily = FontFamily.Serif, fontSize = 16.sp, color = n.text,
         )
-        val colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = n.accent, unfocusedBorderColor = n.border,
-            focusedContainerColor = n.panel, unfocusedContainerColor = n.panel,
-            focusedLabelColor = n.accent, unfocusedLabelColor = n.muted, cursorColor = n.accent,
-        )
+        if (error != null) Text(error, fontFamily = FontFamily.Serif, fontSize = 15.sp, color = n.accent)
+
+        if (email != null && error == null) {
+            Text("Signed in as $email", fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = n.muted)
+            PlainButton("Sign out", onSignOut, Modifier.fillMaxWidth())
+        } else {
+            MainButton("Sign in with Google", onGoogle, Modifier.fillMaxWidth())
+        }
+
+        Hairline()
+        Label("Server", color = n.muted, marker = false)
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
@@ -69,28 +77,16 @@ fun SetupScreen(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             shape = ButtonShape,
-            colors = colors,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = passphrase,
-            onValueChange = { passphrase = it },
-            label = { Text("Author passphrase") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            shape = ButtonShape,
-            colors = colors,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = n.accent, unfocusedBorderColor = n.border,
+                focusedContainerColor = n.panel, unfocusedContainerColor = n.panel,
+                focusedLabelColor = n.accent, unfocusedLabelColor = n.muted, cursorColor = n.accent,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (canCancel) PlainButton("Cancel", onCancel, Modifier.weight(1f))
-            MainButton(
-                "Save",
-                onClick = { onSave(url, passphrase) },
-                enabled = url.isNotBlank() && passphrase.isNotEmpty(),
-                modifier = Modifier.weight(1f),
-            )
+            if (canCancel) PlainButton("Back", onCancel, Modifier.weight(1f))
+            PlainButton("Save URL", { onSaveUrl(url) }, Modifier.weight(1f))
         }
     }
 }

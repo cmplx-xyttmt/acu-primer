@@ -3,7 +3,9 @@
 The phone client for Recall, the spaced-repetition tool in acu-primer (on the phone: "Acu Recall").
 It shows one card at a time,
 grades it with the Leitner rules in `forgetting/CONTRACT.md`, and syncs with the Worker's
-`/api/author/cards` routes (behind the author passphrase).
+`/api/author/cards` routes. You sign in with Google (Credential Manager, in `Auth.kt`), and the app
+sends the Google ID token, which the Worker checks (`src/worker/google.ts`). Sign-in replaced the
+author passphrase in Nov 2026; a phone set up with the passphrase keeps working until it signs in.
 
 It works offline. The last card list is cached on the phone, answers update the queue right away,
 and reviews wait in an outbox until the server takes them. The footer shows how many are waiting.
@@ -60,5 +62,6 @@ adb install -r build/outputs/apk/debug/recall-debug.apk
 `-r` replaces the installed app and keeps its data (settings, cache, outbox).
 
 On first launch it asks for the server URL (default `https://acu-primer.cmplxxyttmt.workers.dev`)
-and the author passphrase. Settings in the top bar changes them later. From the emulator, the local
+and shows a "Sign in with Google" button. Your account's email has to be in the Worker's
+`ALLOWED_EMAILS`. Settings in the top bar changes the URL later. From the emulator, the local
 dev server is `http://10.0.2.2:5179`. Plain HTTP is allowed for that address only.

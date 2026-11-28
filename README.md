@@ -1,17 +1,41 @@
 # acu-primer
 
-A course-authoring tool and the lesson player that runs what it makes. A course author turns a
-textbook section into short, interactive lessons that change course when a student gets
-something wrong, and every lesson shows whether a person has checked it.
-
-Built for Devpost's Build With AI: Basics. Planning documents are in `devpost/` (start with
-`devpost/index.html`, which lists them all; the skill pack's scope, PRD and spec are
-`devpost/scope.md`, `devpost/prd.md` and `devpost/spec.md`).
+A lesson player and the tool that writes its lessons, plus a few things that grew around them.
+An author turns a textbook section into short, interactive lessons that change course when a
+student gets something wrong, and every lesson shows whether a person has checked it. The same
+Worker now also runs Recall (spaced-repetition cards), and an Android app, Acu Recall, that
+reviews those cards and shows the results of a job-search agent.
 
 - Live: https://acu-primer.cmplxxyttmt.workers.dev
-- Demo video: https://youtu.be/1NpsG322lKY
+- Demo video (the lesson tool): https://youtu.be/1NpsG322lKY
 
-## How it fits together
+## What's in it
+
+**Lessons.** The Svelte app in `src/app/` has two sides. Students play lessons at `/s/...`, and
+authors draft, review and sign them off at `/author`. Claude drafts a lesson from a few book
+pages, and code checks the draft before anything is saved.
+
+**Recall.** Decks of cards scheduled with Leitner boxes: a right answer moves a card up a box and
+further out in time, a wrong one sends it back to box 1. Cards are reviewed on the web at
+`/recall` or on the phone. The Worker routes are under `/api/author/cards*` and the rules both
+sides share are in `src/shared/recall.ts`.
+
+**Acu Recall, the Android app** (`android/`, Kotlin and Compose). It has five tabs: Review,
+Jobs, Decks, Games and Stats. Reviews wait in an outbox when the phone is offline. You sign in
+with Google, and push notifications come through Firebase. Building, installing and the code
+layout are in [`android/README.md`](android/README.md).
+
+**The job agent's side.** This part was built in November 2026 for Fly.io's Hacksgiving. An agent
+on a Fly.io Sprite scans job boards, scores each posting against a profile, and sends the results
+to this Worker. The phone shows the ranked list, and each job's skills with a score and the quote
+from the posting they came from. From a job you can start a deep dive, which is a chat where each
+turn runs Claude Code on the Sprite. It researches the company first, then quizzes you, grades
+your answers, and ends with a plan for the gaps it found. When a scan finishes, the phone gets a
+push notification.
+
+The agent's own code lives in a separate repo that isn't public yet. <!-- TODO: link the job-agent repo -->
+
+## How a lesson fits together
 
 A **subject** (usually a book) has **chapters**, a chapter has **lessons** (usually one per
 section), and a lesson has **modules**: one screen each, with a short reading and at most one
@@ -55,6 +79,44 @@ Claude drafts; a person decides what students see.
 
 The code for the calls is in `src/worker/claude.ts` and `src/worker/routes/drafting.ts`.
 
+## How the job agent talks to the Worker
+
+The Sprite never holds the Worker's key. It calls the Sprites gateway, and the gateway adds the
+key on the way to `/api/agent/*`. That's how a scan arrives (`PUT /api/agent/scan`) and how the
+agent asks for a push (`POST /api/agent/notify`).
+
+The phone uses `/api/jobs*`, `/api/me` and `/api/devices` with a Google ID token. For a deep
+dive, the phone posts a turn to `/api/jobs/:id/dive`. The Worker forwards it to the dive server on
+the Sprite, waits (a turn takes 20 to 60 seconds), stores the transcript and returns the whole
+dive.
+
+Two pieces are written with WebCrypto and no library, because a Worker can't use Google's Node
+SDKs:
+
+- `src/worker/google.ts` checks a Google ID token: the signature against Google's current keys,
+  the issuer, the audience, the expiry, and that the email is verified.
+- `src/worker/fcm.ts` sends pushes through FCM's HTTP v1 API. It signs a short JWT with the
+  Firebase service account's key, trades it for an access token, and keeps that for its hour.
+
+The rest is `src/worker/routes/jobs.ts`, the wire format in `src/shared/jobs.ts`, and the tables
+in `migrations/0007_jobs.sql`, `0008_devices.sql` and `0009_dives.sql`.
+
+## Who can call what
+
+`src/worker/auth.ts` has the three checks, and `gate()` in `src/worker/index.ts` picks one by
+path.
+
+- `/api/author/*` (authoring and Recall): the author passphrase in an `x-author-passphrase`
+  header (the web app), or a Google ID token (the phone).
+- `/api/jobs*`, `/api/me`, `/api/devices`: a Google ID token for one of `GOOGLE_CLIENT_IDS`,
+  whose email is in `ALLOWED_EMAILS` (`userGate`).
+- `/api/agent/*`: `AGENT_API_KEY`, which only the Sprites gateway sends (`agentGate`). The agent
+  writes as `AGENT_OWNER`.
+- Everything else (playing lessons, sending answers) is open.
+
+Each check fails closed. If its secrets aren't set, it turns every request away (the author side
+is the one exception: with no passphrase it's open on localhost only, so `npm run dev` works).
+
 ## Run it locally
 
 You need Node 20 or newer.
@@ -66,6 +128,9 @@ npm run import:local -- content/openintro-sampling   # the statistics chapter an
 npm run import:local -- content/erickson             # the algorithms subject (13 chapters, Tower of Hanoi)
 npm run dev                                          # http://localhost:5173
 ```
+
+To load Recall cards, use `npm run cards:local -- <cards.json>` (or `cards:remote`).
+`scripts/push-cards.ts` describes the file format.
 
 The home page at http://localhost:5173 lists subjects; the statistics chapter plays at
 http://localhost:5173/s/openintro-statistics/openintro-sampling. The author side (drafting,
@@ -102,7 +167,7 @@ connection is back.
 ## Check it
 
 ```sh
-npm test       # unit tests: lesson schema, grading, flow, review paths, book plans, events
+npm test       # unit tests: lessons, grading, flow, review paths, book plans, events, Recall, auth, Google tokens, FCM
 npm run check  # TypeScript and Svelte checks (plain `tsc` misses the Worker and .svelte files)
 ```
 
@@ -124,23 +189,50 @@ npx wrangler secret put CLAUDE_API_KEY
 npx wrangler secret put AUTHOR_PASSPHRASE
 ```
 
+The phone and the job agent need more secrets, all listed with a comment in
+`src/worker/env.d.ts`:
+
+- `GOOGLE_CLIENT_IDS` - the OAuth client ids a Google ID token may be for (comma-separated)
+- `ALLOWED_EMAILS` - the Google accounts allowed to sign in (comma-separated)
+- `AGENT_API_KEY` - the key the Sprites gateway sends on `/api/agent/*`
+- `AGENT_OWNER` - whose job data the agent writes (a Google email)
+- `DIVE_URL` and `DIVE_KEY` - where the deep-dive server on the Sprite runs, and the key the
+  Worker and the Sprite share
+- `FCM_SERVICE_ACCOUNT` - the Firebase service account JSON, for push
+
+Without them the lessons still work. The job routes and Google sign-in answer 503 until they're
+set.
+
 The first load after a deploy can show the previous version (the service worker updates on
 that load); reload once.
 
 ## Where things are
 
-- `src/app/`: the Svelte app. `player/` is the student side, `author/` the author side.
-- `src/worker/`: the Worker. `routes/` has the API, `claude.ts` the Claude calls, `db.ts` the
-  D1 queries.
+- `src/app/`: the Svelte app. `player/` is the student side, `author/` the author side and the
+  web Recall page.
+- `src/worker/`: the Worker. `routes/` has the API, `claude.ts` the Claude calls, `db.ts` the D1
+  queries, `auth.ts` the three checks, `google.ts` and `fcm.ts` the Google token check and push.
 - `src/shared/`: code both sides use: the lesson schema, grading, the fallback flow, the review
-  rules, book plans.
+  rules, book plans, Recall's schedule, the job agent's wire format.
+- `android/`: Acu Recall. Its `google-services.json` is git-ignored; to build with push, make a
+  Firebase project, add an Android app with the package name `xyz.cmplx.recall`, and put the
+  file it gives you in `android/`. Sign-in also needs your own OAuth Web client id in
+  `android/src/main/java/xyz/cmplx/recall/Auth.kt` and in `GOOGLE_CLIENT_IDS`.
 - `content/`: lessons kept in git, one folder per chapter. `migrations/`: the D1 tables.
+- `scripts/`: importing and exporting subjects, loading cards, recording recall-session answers.
 - `.claude/skills/`: `draft-lesson` and `revise-lesson`, the same drafting rules as a Claude Code
-  session. `.agents/skills/`: the Devpost skill pack used to plan and build this.
+  session.
+
+## How it started
+
+acu-primer was first built in October 2026 for Devpost's Build With AI: Basics. It was planned
+and built with the skill pack in `.agents/skills/` (start, scope, PRD, spec, build, ship). The
+planning documents and the demo video's sources are in [`devpost/`](devpost/), starting from
+`devpost/index.html`.
 
 ## Licenses
 
-- The code is MIT (`LICENSE`). The Devpost skill pack in `.agents/skills/` is MIT too, with its
+- The code is MIT (`LICENSE`). The skill pack in `.agents/skills/` is MIT too, with its
   own notice.
 - `content/openintro-sampling/` is based on *OpenIntro Statistics*, 4th ed., by Diez,
   Çetinkaya-Rundel and Barr (https://www.openintro.org/book/os/), and is licensed CC BY-SA 3.0

@@ -88,7 +88,10 @@ data class DiveMessage(val fromAgent: Boolean, val text: String)
 
 data class PlanAction(val kind: String, val title: String, val url: String?, val detail: String)
 
-data class PlanGap(val skill: String, val big: Boolean, val why: String, val actions: List<PlanAction>, val cards: Int)
+/** A course the agent drafted for a big gap, in acu-primer's lesson player (piece 6). */
+data class GapCourse(val url: String, val title: String, val lessons: Int)
+
+data class PlanGap(val skill: String, val big: Boolean, val why: String, val actions: List<PlanAction>, val cards: Int, val course: GapCourse? = null)
 
 data class Source(val title: String, val url: String)
 
@@ -102,6 +105,9 @@ data class DivePlan(
     val culture: String?,
     val sources: List<Source>,
     val gaps: List<PlanGap>,
+    /** The Recall deck the agent filled from this plan's cards, once it has (piece 6). */
+    val deckTitle: String? = null,
+    val deckCards: Int = 0,
 )
 
 /** What the first turn found about the company: shown at the top of the dive, before the questions. */
@@ -148,6 +154,8 @@ object DiveJson {
             interview = company.optString("interview").ifEmpty { null },
             culture = company.optString("culture").ifEmpty { null },
             sources = (0 until src.length()).map { Source(src.getJSONObject(it).optString("title"), src.getJSONObject(it).optString("url")) },
+            deckTitle = p.optJSONObject("deck")?.optString("title")?.ifEmpty { null },
+            deckCards = p.optJSONObject("deck")?.optInt("cards") ?: 0,
             gaps = (0 until gaps.length()).map { i ->
                 val g = gaps.getJSONObject(i)
                 val acts = g.optJSONArray("actions") ?: JSONArray()
@@ -160,6 +168,7 @@ object DiveJson {
                         PlanAction(a.optString("kind"), a.optString("title"), a.optString("url").ifEmpty { null }, a.optString("detail"))
                     },
                     cards = g.optJSONArray("cards")?.length() ?: 0,
+                    course = g.optJSONObject("course")?.let { c -> GapCourse(c.optString("url"), c.optString("title"), c.optInt("lessons")) },
                 )
             },
         )

@@ -189,6 +189,14 @@ fun PlanView(p: DivePlan) {
         BodyText(p.summary, size = 15)
         p.strengths.forEach { BodyText("+ $it", n.right, size = 15) }
     }
+    if (p.deckTitle != null) {
+        Panel {
+            Label("In Recall")
+            BodyText("${p.deckCards} cards from this plan are in the deck \"${p.deckTitle}\". They come up in Review with your other cards.", size = 15)
+        }
+    } else if (p.gaps.isNotEmpty()) {
+        BodyText("The agent is turning this plan into cards and a course on the Sprite. You'll get a notification when they're ready.", n.muted, size = 14)
+    }
     if (p.gaps.isNotEmpty()) Label("The plan, gap by gap")
     p.gaps.forEach { g ->
         Panel {
@@ -209,6 +217,7 @@ fun PlanView(p: DivePlan) {
                     if (a.detail.isNotBlank()) BodyText(a.detail, n.muted, size = 14)
                 }
             }
+            g.course?.let { c -> MainButton("Open the course: ${c.lessons} lesson${if (c.lessons == 1) "" else "s"}", { open(c.url) }, Modifier.fillMaxWidth()) }
             if (g.cards > 0) Text("${g.cards} recall cards for this gap", color = n.muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
         }
     }

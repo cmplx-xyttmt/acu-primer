@@ -87,6 +87,7 @@ fun DiveScreen(
             }
             state.diveError?.let { BodyText(it, n.accent, size = 14) }
             dive?.plan?.let { PlanView(it) }
+            dive?.changes?.let { ChangesView(it) }
             if (dive?.done == true) PlainButton("Start the dive again", { onSend(null) }, Modifier.fillMaxWidth())
         }
         if (dive?.done != true) {
@@ -114,6 +115,27 @@ fun DiveScreen(
                 )
                 MainButton("Send", { onSend(draft); draft = "" }, enabled = draft.isNotBlank() && !state.diveBusy && dive != null)
             }
+        }
+    }
+}
+
+/**
+ * What the dive changed in the profile the agent keeps on the Sprite. Before each dive the Sprite takes a
+ * checkpoint of its whole disk (about a tenth of a second), so a dive that went wrong can be undone.
+ */
+@Composable
+private fun ChangesView(c: xyz.cmplx.recall.ProfileChanges) {
+    val n = Notes.current
+    Panel {
+        Label("What this dive changed in your profile")
+        if (c.added.isEmpty() && c.removed.isEmpty()) BodyText("Nothing: no answers, so no new evidence.", n.muted, size = 14)
+        c.removed.forEach { Text("− $it", color = n.accent, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp) }
+        c.added.forEach { Text("+ $it", color = n.right, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp) }
+        c.checkpoint?.let {
+            Text(
+                "Undo point: Sprite checkpoint $it, taken before the dive. sprite checkpoint restore $it puts the whole agent back.",
+                color = n.muted, fontFamily = FontFamily.SansSerif, fontSize = 13.sp,
+            )
         }
     }
 }

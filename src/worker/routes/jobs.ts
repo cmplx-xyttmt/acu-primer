@@ -161,6 +161,8 @@ interface DiveData {
   questions: unknown[];
   company: unknown;
   plan: unknown;
+  checkpoint?: string | null; // the Sprite checkpoint taken before the dive: the undo point
+  profileChanges?: unknown; // at the end: what the dive changed in the profile, from the Sprite
 }
 
 async function loadDive(env: Env, owner: string, id: string): Promise<DiveData | null> {
@@ -206,6 +208,8 @@ export async function postDive({ env, request, owner }: OwnerCtx, id: string): P
     questions: (out.questions as unknown[]) ?? [],
     company: out.company ?? before?.company ?? null,
     plan: out.plan ?? null,
+    checkpoint: (out.checkpoint as string | null) ?? before?.checkpoint ?? null,
+    profileChanges: out.profile_changes ?? null,
   };
   const stmts = [
     env.DB.prepare(

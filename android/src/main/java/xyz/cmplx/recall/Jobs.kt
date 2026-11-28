@@ -113,7 +113,17 @@ data class DivePlan(
 /** What the first turn found about the company: shown at the top of the dive, before the questions. */
 data class Company(val interview: String?, val culture: String?, val sources: List<Source>)
 
-data class Dive(val messages: List<DiveMessage>, val stage: String, val plan: DivePlan?, val company: Company? = null) {
+/** What the dive changed in the profile on the Sprite, and the checkpoint taken before it (the undo point). */
+data class ProfileChanges(val checkpoint: String?, val added: List<String>, val removed: List<String>)
+
+data class Dive(
+    val messages: List<DiveMessage>,
+    val stage: String,
+    val plan: DivePlan?,
+    val company: Company? = null,
+    val checkpoint: String? = null,
+    val changes: ProfileChanges? = null,
+) {
     val done: Boolean get() = stage == "done"
 }
 
@@ -129,6 +139,10 @@ object DiveJson {
             },
             stage = o.optString("stage", "quiz"),
             plan = o.optJSONObject("plan")?.let { parsePlan(it, o.optJSONObject("company")) },
+            checkpoint = o.optString("checkpoint").ifEmpty { null }.takeIf { it != "null" },
+            changes = o.optJSONObject("profileChanges")?.let { c ->
+                ProfileChanges(c.optString("checkpoint").ifEmpty { null }, strings(c.optJSONArray("added")), strings(c.optJSONArray("removed")))
+            },
             company = o.optJSONObject("company")?.let { c ->
                 val src = c.optJSONArray("sources") ?: JSONArray()
                 Company(

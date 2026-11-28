@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import xyz.cmplx.recall.ui.BottomBar
 import xyz.cmplx.recall.ui.DecksScreen
+import xyz.cmplx.recall.ui.DiveScreen
 import xyz.cmplx.recall.ui.GameScreen
 import xyz.cmplx.recall.ui.GamesScreen
 import xyz.cmplx.recall.ui.JobDetailScreen
@@ -160,6 +161,14 @@ class MainActivity : ComponentActivity() {
                             job = state.jobs.firstOrNull { it.id == screen.id },
                             onBack = { vm.selectTab(Tab.JOBS) },
                             onStatus = vm::setJobStatus,
+                            onDive = vm::openDive,
+                            modifier = body,
+                        )
+                        is Screen.DiveChat -> DiveScreen(
+                            job = state.jobs.firstOrNull { it.id == screen.id },
+                            state = state,
+                            onBack = { vm.openJob(screen.id) },
+                            onSend = { vm.diveSend(screen.id, it) },
                             modifier = body,
                         )
                         is Screen.Game -> GameScreen(

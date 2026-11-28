@@ -60,3 +60,6 @@ export const NotifyRequest = z.object({
   body: z.string().min(1).max(500),
   open: z.enum(["jobs"]).default("jobs"), // which screen a tap opens
 });
+
+// POST /api/jobs/:id/dive: one turn. No message starts (or restarts) the dive.
+export const DiveTurn = z.object({ message: z.string().min(1).max(4000).nullable().default(null) });

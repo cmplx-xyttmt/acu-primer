@@ -41,6 +41,8 @@ sealed interface Screen {
     data class Game(val play: GamePlay) : Screen
     /** One job from the Jobs tab, with its skills and scores. */
     data class JobDetail(val id: String) : Screen
+    /** The deep dive on one job: a chat with the agent on the Sprite, then the gap plan. */
+    data class DiveChat(val id: String) : Screen
 }
 
 /** A deck session in progress (CONTRACT.md > Deck sessions). */
@@ -121,6 +123,11 @@ data class UiState(
     val lastRun: RunInfo? = null,
     val jobsLoading: Boolean = false,
     val jobsMessage: String? = null,
+    // --- the deep dive on screen ---
+    val dive: Dive? = null,
+    /** A turn is running on the Sprite. */
+    val diveBusy: Boolean = false,
+    val diveError: String? = null,
 ) {
     /** The sign-in screen shows when nobody is set up, or a silent renewal failed. */
     val showSignIn: Boolean get() = !configured || signInError != null
@@ -309,6 +316,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.Session -> if (s.run.done) closeSession() else stopSession()
             is Screen.Game -> if (s.play.done) closeGame() else stopGame()
             is Screen.JobDetail -> selectTab(Tab.JOBS)
+            is Screen.DiveChat -> openJob(s.id)
             is Screen.Home -> if (s.tab != Tab.REVIEW) selectTab(Tab.REVIEW) else return false
         }
         return true
@@ -383,6 +391,63 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openJob(id: String) = _state.update { it.copy(screen = Screen.JobDetail(id)) }
+
+    // --- deep dives ---------------------------------------------------------------------------
+
+    /** Opens the dive screen: loads an existing dive, or starts one if there's none. */
+    fun openDive(id: String) {
+        _state.update { it.copy(screen = Screen.DiveChat(id), dive = null, diveError = null) }
+        if (!tokenOk()) return
+        viewModelScope.launch {
+            _state.update { it.copy(diveBusy = true) }
+            try {
+                val existing = withContext(Dispatchers.IO) { api().getDive(id) }
+                if (existing != null) _state.update { it.copy(dive = DiveJson.parse(existing)) }
+                else runTurn(id, null)
+            } catch (e: Exception) {
+                _state.update { it.copy(diveError = diveError(e)) }
+            }
+            _state.update { it.copy(diveBusy = false) }
+        }
+    }
+
+    /** Sends an answer (or null to start over). Shows it at once; the agent's reply follows. */
+    fun diveSend(id: String, message: String?) {
+        if (_state.value.diveBusy || !tokenOk()) return
+        val text = message?.trim()?.ifEmpty { null }
+        _state.update { s ->
+            s.copy(
+                dive = if (text == null) null else s.dive?.let { it.copy(messages = it.messages + DiveMessage(false, text)) },
+                diveError = null,
+            )
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(diveBusy = true) }
+            try {
+                runTurn(id, text)
+            } catch (e: Exception) {
+                _state.update { it.copy(diveError = diveError(e)) }
+            }
+            _state.update { it.copy(diveBusy = false) }
+        }
+    }
+
+    private suspend fun runTurn(id: String, message: String?) {
+        val reply = withContext(Dispatchers.IO) { api().postDive(id, message) }
+        val dive = DiveJson.parse(reply)
+        _state.update { s ->
+            s.copy(dive = dive, jobs = if (dive.done) s.jobs.map { if (it.id == id) it.copy(status = "dived") else it } else s.jobs)
+        }
+    }
+
+    private fun diveError(e: Exception) = when {
+        e is ApiError && e.status == 401 -> { _state.update { it.copy(needsSignIn = true) }; "Signing in again. Send it once more." }
+        e is ApiError && e.status == 409 -> "The agent is still on your last answer. Give it a moment."
+        e is ApiError -> e.message ?: "Server error ${e.status}"
+        e is java.net.SocketTimeoutException -> "The agent took too long. Try sending again."
+        e is IOException -> "Offline. Your answer wasn't sent."
+        else -> "Something went wrong: ${e.message}"
+    }
 
     /** Shortlist, skip...: shown at once, then sent; put back if the server refuses. */
     fun setJobStatus(id: String, status: String) {

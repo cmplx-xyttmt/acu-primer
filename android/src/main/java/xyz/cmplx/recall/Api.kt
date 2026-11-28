@@ -39,16 +39,30 @@ class Api(baseUrl: String, private val idToken: String?, private val passphrase:
     fun setJobStatus(id: String, status: String): JSONObject =
         request("POST", "/api/jobs/$id/status", JSONObject().put("status", status))
 
+    /** The deep dive on one job, or null when there isn't one yet. */
+    fun getDive(id: String): JSONObject? = try {
+        request("GET", "/api/jobs/$id/dive", null)
+    } catch (e: ApiError) {
+        if (e.status == 404) null else throw e
+    }
+
+    /**
+     * One deep-dive turn: null starts (or restarts) the dive. Claude Code answers on the Sprite, which
+     * takes 20 to 60 seconds, so this call waits up to four minutes.
+     */
+    fun postDive(id: String, message: String?): JSONObject =
+        request("POST", "/api/jobs/$id/dive", JSONObject().put("message", message ?: JSONObject.NULL), readTimeoutMs = 240_000)
+
     /** Registers this phone's push token for the signed-in account. */
     fun registerDevice(token: String): JSONObject =
         request("POST", "/api/devices", JSONObject().put("token", token).put("platform", "android"))
 
-    private fun request(method: String, path: String, body: JSONObject?): JSONObject {
+    private fun request(method: String, path: String, body: JSONObject?, readTimeoutMs: Int = 20_000): JSONObject {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 10_000
-            conn.readTimeout = 20_000
+            conn.readTimeout = readTimeoutMs
             if (idToken != null) conn.setRequestProperty("authorization", "Bearer $idToken")
             else conn.setRequestProperty("x-author-passphrase", passphrase)
             conn.setRequestProperty("accept", "application/json")

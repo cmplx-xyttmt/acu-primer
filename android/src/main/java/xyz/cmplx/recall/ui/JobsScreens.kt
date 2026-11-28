@@ -131,7 +131,7 @@ private fun JobRow(j: JobPosting, onOpen: (String) -> Unit) {
 }
 
 @Composable
-fun JobDetailScreen(job: JobPosting?, onBack: () -> Unit, onStatus: (String, String) -> Unit, modifier: Modifier) {
+fun JobDetailScreen(job: JobPosting?, onBack: () -> Unit, onStatus: (String, String) -> Unit, onDive: (String) -> Unit, modifier: Modifier) {
     val n = Notes.current
     val context = LocalContext.current
     Column(modifier.fillMaxSize()) {
@@ -153,6 +153,10 @@ fun JobDetailScreen(job: JobPosting?, onBack: () -> Unit, onStatus: (String, Str
                 Text(place(job), color = n.muted, fontFamily = FontFamily.SansSerif, fontSize = 14.sp)
                 job.locationRule?.let { Text("“$it”", color = n.muted, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 14.sp) }
             }
+            MainButton(
+                if (job.status == "dived") "See the deep dive and plan" else "Deep dive with the agent",
+                { onDive(job.id) }, Modifier.fillMaxWidth(),
+            )
             if (job.dive && job.diveWhy != null) {
                 Panel {
                     Label("Why a deep dive")

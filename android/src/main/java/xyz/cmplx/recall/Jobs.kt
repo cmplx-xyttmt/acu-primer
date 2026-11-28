@@ -81,3 +81,76 @@ object JobsJson {
     /** A skill id like `postgres-internals` as words: "Postgres internals". */
     fun skillName(id: String): String = id.replace('-', ' ').replaceFirstChar { it.uppercase() }
 }
+
+// --- Deep dives (piece 5) -------------------------------------------------------------------------
+
+data class DiveMessage(val fromAgent: Boolean, val text: String)
+
+data class PlanAction(val kind: String, val title: String, val url: String?, val detail: String)
+
+data class PlanGap(val skill: String, val big: Boolean, val why: String, val actions: List<PlanAction>, val cards: Int)
+
+data class Source(val title: String, val url: String)
+
+data class DivePlan(
+    val before: Int,
+    val after: Int,
+    val why: String,
+    val summary: String,
+    val strengths: List<String>,
+    val interview: String?,
+    val culture: String?,
+    val sources: List<Source>,
+    val gaps: List<PlanGap>,
+)
+
+data class Dive(val messages: List<DiveMessage>, val stage: String, val plan: DivePlan?) {
+    val done: Boolean get() = stage == "done"
+}
+
+object DiveJson {
+    private fun strings(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+
+    fun parse(o: JSONObject): Dive {
+        val msgs = o.optJSONArray("messages") ?: JSONArray()
+        return Dive(
+            messages = (0 until msgs.length()).map {
+                val m = msgs.getJSONObject(it)
+                DiveMessage(m.optString("role") == "agent", m.optString("text"))
+            },
+            stage = o.optString("stage", "quiz"),
+            plan = o.optJSONObject("plan")?.let { parsePlan(it, o.optJSONObject("company")) },
+        )
+    }
+
+    private fun parsePlan(p: JSONObject, companyFallback: JSONObject?): DivePlan {
+        val r = p.optJSONObject("readiness") ?: JSONObject()
+        val company = p.optJSONObject("company") ?: companyFallback ?: JSONObject()
+        val src = company.optJSONArray("sources") ?: JSONArray()
+        val gaps = p.optJSONArray("gaps") ?: JSONArray()
+        return DivePlan(
+            before = r.optDouble("before").toInt(),
+            after = r.optDouble("after").toInt(),
+            why = r.optString("why"),
+            summary = p.optString("summary"),
+            strengths = strings(p.optJSONArray("strengths")),
+            interview = company.optString("interview").ifEmpty { null },
+            culture = company.optString("culture").ifEmpty { null },
+            sources = (0 until src.length()).map { Source(src.getJSONObject(it).optString("title"), src.getJSONObject(it).optString("url")) },
+            gaps = (0 until gaps.length()).map { i ->
+                val g = gaps.getJSONObject(i)
+                val acts = g.optJSONArray("actions") ?: JSONArray()
+                PlanGap(
+                    skill = g.optString("skill"),
+                    big = g.optString("size") == "big",
+                    why = g.optString("why"),
+                    actions = (0 until acts.length()).map { j ->
+                        val a = acts.getJSONObject(j)
+                        PlanAction(a.optString("kind"), a.optString("title"), a.optString("url").ifEmpty { null }, a.optString("detail"))
+                    },
+                    cards = g.optJSONArray("cards")?.length() ?: 0,
+                )
+            },
+        )
+    }
+}

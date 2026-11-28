@@ -8,7 +8,7 @@ import { getChapter } from "./routes/chapters.ts";
 import { getSubject, getSubjects } from "./routes/subjects.ts";
 import { postEvents } from "./routes/events.ts";
 import { getCards, getStats, putCards, postReviews } from "./routes/recall.ts";
-import { getAgentPostings, getJob, getJobs, getMe, patchJob, postDevice, postNotify, putScan } from "./routes/jobs.ts";
+import { getAgentPostings, getDive, getJob, getJobs, getMe, patchJob, postDevice, postDive, postNotify, putScan } from "./routes/jobs.ts";
 import { getBudget, putChapter, postSource, postDraft, postRevise, postEdit, postSubject, putSubject, postChapter, postBook, postContents, deleteThing } from "./routes/drafting.ts";
 import {
   listSubjects,
@@ -75,7 +75,9 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/jobs$/, getJobs],
   ["GET", new RegExp(`^/api/jobs/${id}$`), getJob],
   ["PATCH", new RegExp(`^/api/jobs/${id}$`), patchJob],
-  ["POST", new RegExp(`^/api/jobs/${id}/status$`), patchJob], // the phone: HttpURLConnection can't send PATCH
+  ["POST", new RegExp(`^/api/jobs/${id}/status$`), patchJob],
+  ["GET", new RegExp(`^/api/jobs/${id}/dive$`), getDive],
+  ["POST", new RegExp(`^/api/jobs/${id}/dive$`), postDive], // the phone: HttpURLConnection can't send PATCH
 ];
 
 // Which check a path needs. The author side takes the passphrase (the web app today) or a

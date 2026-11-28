@@ -8,6 +8,8 @@ interface Secrets {
   AGENT_OWNER?: string; // whose job data the agent writes: the owner's Google email
   GOOGLE_CLIENT_IDS?: string; // comma-separated OAuth client ids a Google ID token may be for
   ALLOWED_EMAILS?: string; // comma-separated Google emails allowed to sign in
+  DIVE_URL?: string; // the Sprite's URL, where the deep-dive server runs
+  DIVE_KEY?: string; // shared with the dive server on the Sprite (~/.config/job-agent/dive_key)
   FCM_SERVICE_ACCOUNT?: string; // the Firebase service account JSON, for push (fcm.ts)
   FAKE_DRAFTS?: string; // "1" or "some-fail": fake drafting, local addresses only (fakeDraft.ts)
 }

@@ -5,7 +5,7 @@
 //
 // Both reach handlers with `owner` already decided, so every query is scoped to one person.
 
-import { DeviceRegistration, NotifyRequest, ScanUpload, StatusChange, type Posting } from "../../shared/jobs.ts";
+import { DeviceRegistration, DiveTurn, NotifyRequest, ScanUpload, StatusChange, type Posting } from "../../shared/jobs.ts";
 import { sendPush, type ServiceAccount } from "../fcm.ts";
 import { json } from "../http.ts";
 import type { Ctx } from "../index.ts";
@@ -144,4 +144,75 @@ export async function postNotify({ env, request, owner }: OwnerCtx): Promise<Res
     removed: gone.length,
     ...(failed.length ? { errors: failed.map((f) => (f.ok ? "" : f.error)) } : {}),
   });
+}
+
+// -- Deep dives (piece 5) -------------------------------------------------------------------------
+//
+// The phone sends a turn here; the Worker forwards it to the dive server on the Sprite
+// (DIVE_URL, with the DIVE_KEY only the Worker and the Sprite hold), stores the transcript, and
+// returns the whole dive. A turn takes 20 to 60 seconds: Claude Code runs on the Sprite.
+
+interface DiveData {
+  messages: { role: "agent" | "you"; text: string; at: string }[];
+  stage: string;
+  questions: unknown[];
+  company: unknown;
+  plan: unknown;
+}
+
+async function loadDive(env: Env, owner: string, id: string): Promise<DiveData | null> {
+  const row = await env.DB.prepare("SELECT data FROM job_dives WHERE owner = ? AND posting_id = ?").bind(owner, id).first<{ data: string }>();
+  return row ? (JSON.parse(row.data) as DiveData) : null;
+}
+
+// GET /api/jobs/:id/dive
+export async function getDive({ env, owner }: OwnerCtx, id: string): Promise<Response> {
+  const dive = await loadDive(env, owner, id);
+  return dive ? json(dive) : json({ error: "No deep dive on this job yet." }, 404);
+}
+
+// POST /api/jobs/:id/dive  {message}
+export async function postDive({ env, request, owner }: OwnerCtx, id: string): Promise<Response> {
+  const parsed = DiveTurn.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("turn", parsed.error.issues);
+  if (!env.DIVE_URL || !env.DIVE_KEY) return json({ error: "Deep dives aren't set up on this server yet." }, 503);
+  const row = await env.DB.prepare("SELECT data FROM job_postings WHERE owner = ? AND id = ?").bind(owner, id).first<{ data: string }>();
+  if (!row) return json({ error: "No such job." }, 404);
+
+  const message = parsed.data.message;
+  const res = await fetch(`${env.DIVE_URL.replace(/\/$/, "")}/dive/${id}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-dive-key": env.DIVE_KEY },
+    body: JSON.stringify({ posting: JSON.parse(row.data), message }),
+  });
+  const out = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const why = typeof out.error === "string" ? out.error : `HTTP ${res.status}`;
+    return json({ error: `The agent on the Sprite couldn't answer: ${why}` }, res.status === 409 ? 409 : 502);
+  }
+
+  const at = now();
+  const before = message === null ? null : await loadDive(env, owner, id);
+  const dive: DiveData = {
+    messages: [
+      ...(before?.messages ?? []),
+      ...(message !== null ? [{ role: "you" as const, text: message, at }] : []),
+      { role: "agent", text: String(out.reply ?? ""), at },
+    ],
+    stage: String(out.stage ?? "quiz"),
+    questions: (out.questions as unknown[]) ?? [],
+    company: out.company ?? before?.company ?? null,
+    plan: out.plan ?? null,
+  };
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO job_dives (owner, posting_id, data, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (owner, posting_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+    ).bind(owner, id, JSON.stringify(dive), at),
+  ];
+  if (out.done) {
+    stmts.push(env.DB.prepare("UPDATE job_postings SET status = 'dived', updated_at = ? WHERE owner = ? AND id = ?").bind(at, owner, id));
+  }
+  await env.DB.batch(stmts);
+  return json(dive);
 }

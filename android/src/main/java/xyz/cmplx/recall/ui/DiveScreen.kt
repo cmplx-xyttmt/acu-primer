@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import xyz.cmplx.recall.Company
 import xyz.cmplx.recall.DivePlan
 import xyz.cmplx.recall.JobPosting
 import xyz.cmplx.recall.JobsJson
@@ -76,6 +77,8 @@ fun DiveScreen(
             if (dive == null && state.diveBusy) {
                 BodyText("The agent is reading the posting and researching the company on Sprite $SPRITE. This takes about half a minute.", n.muted)
             }
+            // What the agent found about the company, first: so you know what you're in for.
+            dive?.company?.let { CompanyPanel(it, job?.company) }
             dive?.messages?.forEach { Bubble(it.text, it.fromAgent) }
             if (state.diveBusy && dive != null) Label("Thinking on Sprite $SPRITE…", color = n.muted)
             state.diveError?.let { BodyText(it, n.accent, size = 14) }
@@ -122,6 +125,27 @@ private fun Bubble(text: String, fromAgent: Boolean) {
 }
 
 @Composable
+private fun CompanyPanel(c: Company, name: String?) {
+    val n = Notes.current
+    val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(true) }
+    Panel(Modifier.clickable { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Label("What you're in for${name?.let { " at $it" } ?: ""}") }
+            Text(if (open) "Hide" else "Show", color = n.muted, fontFamily = FontFamily.SansSerif, fontSize = 13.sp)
+        }
+        if (open) {
+            c.interview?.let { Label("Interview", color = n.muted, marker = false); BodyText(it, size = 15) }
+            c.culture?.let { Label("Culture", color = n.muted, marker = false); BodyText(it, size = 15) }
+            c.sources.forEach { s ->
+                Text(s.title, color = n.accent, fontFamily = FontFamily.SansSerif, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url))) } })
+            }
+        }
+    }
+}
+
+@Composable
 fun PlanView(p: DivePlan) {
     val n = Notes.current
     val context = LocalContext.current
@@ -158,17 +182,6 @@ fun PlanView(p: DivePlan) {
                 }
             }
             if (g.cards > 0) Text("${g.cards} recall cards for this gap", color = n.muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-        }
-    }
-    if (p.interview != null || p.culture != null) {
-        Panel {
-            Label("The company")
-            p.interview?.let { BodyText("Interview: $it", size = 15) }
-            p.culture?.let { BodyText("Culture: $it", size = 15) }
-            p.sources.forEach { s ->
-                Text(s.title, color = n.accent, fontFamily = FontFamily.SansSerif, fontSize = 13.sp,
-                    textDecoration = TextDecoration.Underline, modifier = Modifier.clickable { open(s.url) })
-            }
         }
     }
 }

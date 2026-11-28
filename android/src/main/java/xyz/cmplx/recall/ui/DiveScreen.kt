@@ -76,22 +76,34 @@ fun DiveScreen(
         ) {
             if (dive == null && state.diveBusy) {
                 BodyText("The agent is reading the posting and researching the company on Sprite $SPRITE. This takes about half a minute.", n.muted)
+                Steps(state.diveSteps)
             }
             // What the agent found about the company, first: so you know what you're in for.
             dive?.company?.let { CompanyPanel(it, job?.company) }
             dive?.messages?.forEach { Bubble(it.text, it.fromAgent) }
-            if (state.diveBusy && dive != null) Label("Thinking on Sprite $SPRITE…", color = n.muted)
+            if (state.diveBusy && dive != null) {
+                Label("Thinking on Sprite $SPRITE…", color = n.muted)
+                Steps(state.diveSteps)
+            }
             state.diveError?.let { BodyText(it, n.accent, size = 14) }
             dive?.plan?.let { PlanView(it) }
             if (dive?.done == true) PlainButton("Start the dive again", { onSend(null) }, Modifier.fillMaxWidth())
         }
         if (dive?.done != true) {
             Hairline()
+            // Finishing early is a button, not a magic word: after the first answer, ask for the plan now.
+            if (dive != null && dive.messages.count { !it.fromAgent } >= 1) {
+                TextButton(
+                    onClick = { onSend("plan") },
+                    enabled = !state.diveBusy,
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text("Finish now and show my plan", fontFamily = FontFamily.SansSerif, color = if (state.diveBusy) n.muted else n.accent) }
+            }
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    placeholder = { Text("Your answer (or \"plan\" to finish)") },
+                    placeholder = { Text("Your answer") },
                     maxLines = 6,
                     shape = ButtonShape,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -102,6 +114,22 @@ fun DiveScreen(
                 )
                 MainButton("Send", { onSend(draft); draft = "" }, enabled = draft.isNotBlank() && !state.diveBusy && dive != null)
             }
+        }
+    }
+}
+
+/** The running turn's steps, as the agent on the Sprite does them. The newest is in the accent. */
+@Composable
+private fun Steps(steps: List<String>) {
+    val n = Notes.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        steps.takeLast(5).forEachIndexed { i, s ->
+            val last = i == steps.takeLast(5).lastIndex
+            Text(
+                (if (last) "▸ " else "✓ ") + s,
+                color = if (last) n.accent else n.muted,
+                fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp,
+            )
         }
     }
 }

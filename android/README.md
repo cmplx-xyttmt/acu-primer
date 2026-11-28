@@ -10,9 +10,13 @@ author passphrase in Nov 2026; a phone set up with the passphrase keeps working 
 It works offline. The last card list is cached on the phone, answers update the queue right away,
 and reviews wait in an outbox until the server takes them. The footer shows how many are waiting.
 
-Four tabs along the bottom:
+Five tabs along the bottom:
 
 - **Review**: the queue (due cards, then practice). The default.
+- **Jobs**: the job agent's ranked list (it runs on a Fly.io Sprite). A job opens its skills with
+  scores, reasons and quotes from the posting, Shortlist and Skip, and a deep dive: a chat where the
+  agent researches the company, quizzes you, grades each answer and ends with a gap plan. A push
+  notification arrives when a scan finishes; tapping it opens this tab.
 - **Decks**: each deck with its stats and a "Start session" button. A session goes through every
   unflagged card in the deck, weakest first, with the card's source on top, and every answer counts
   (CONTRACT.md > Deck sessions). Stop any time; the summary lists missed cards with their sources.

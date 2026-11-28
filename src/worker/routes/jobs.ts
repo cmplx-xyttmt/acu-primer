@@ -216,3 +216,12 @@ export async function postDive({ env, request, owner }: OwnerCtx, id: string): P
   await env.DB.batch(stmts);
   return json(dive);
 }
+
+// GET /api/jobs/:id/dive/progress: what the turn running on the Sprite has done so far
+// (e.g. "Searching the web: ..."), for the phone to show while it waits.
+export async function getDiveProgress({ env }: OwnerCtx, id: string): Promise<Response> {
+  if (!env.DIVE_URL || !env.DIVE_KEY) return json({ running: false, steps: [] });
+  const res = await fetch(`${env.DIVE_URL.replace(/\/$/, "")}/dive/${id}/progress`, { headers: { "x-dive-key": env.DIVE_KEY } });
+  if (!res.ok) return json({ running: false, steps: [] });
+  return json(await res.json());
+}

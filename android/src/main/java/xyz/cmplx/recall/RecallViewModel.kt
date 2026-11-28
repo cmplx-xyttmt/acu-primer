@@ -127,6 +127,8 @@ data class UiState(
     val dive: Dive? = null,
     /** A turn is running on the Sprite. */
     val diveBusy: Boolean = false,
+    /** What the agent has done so far in the running turn ("Searching the web: ..."), newest last. */
+    val diveSteps: List<String> = emptyList(),
     val diveError: String? = null,
 ) {
     /** The sign-in screen shows when nobody is set up, or a silent renewal failed. */
@@ -433,7 +435,22 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun runTurn(id: String, message: String?) {
-        val reply = withContext(Dispatchers.IO) { api().postDive(id, message) }
+        // While the turn runs on the Sprite, ask every two seconds what it has done so far.
+        val poll = viewModelScope.launch {
+            _state.update { it.copy(diveSteps = emptyList()) }
+            delay(1500)
+            while (true) {
+                runCatching { withContext(Dispatchers.IO) { api().getDiveProgress(id) } }
+                    .onSuccess { steps -> _state.update { it.copy(diveSteps = steps) } }
+                delay(2000)
+            }
+        }
+        val reply = try {
+            withContext(Dispatchers.IO) { api().postDive(id, message) }
+        } finally {
+            poll.cancel()
+            _state.update { it.copy(diveSteps = emptyList()) }
+        }
         val dive = DiveJson.parse(reply)
         _state.update { s ->
             s.copy(dive = dive, jobs = if (dive.done) s.jobs.map { if (it.id == id) it.copy(status = "dived") else it } else s.jobs)

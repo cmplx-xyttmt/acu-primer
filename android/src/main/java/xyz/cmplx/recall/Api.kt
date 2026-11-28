@@ -53,6 +53,12 @@ class Api(baseUrl: String, private val idToken: String?, private val passphrase:
     fun postDive(id: String, message: String?): JSONObject =
         request("POST", "/api/jobs/$id/dive", JSONObject().put("message", message ?: JSONObject.NULL), readTimeoutMs = 240_000)
 
+    /** What the turn running on the Sprite has done so far: the lines the dive screen shows while it waits. */
+    fun getDiveProgress(id: String): List<String> {
+        val steps = request("GET", "/api/jobs/$id/dive/progress", null).optJSONArray("steps") ?: return emptyList()
+        return (0 until steps.length()).map { steps.getJSONObject(it).optString("text") }
+    }
+
     /** Registers this phone's push token for the signed-in account. */
     fun registerDevice(token: String): JSONObject =
         request("POST", "/api/devices", JSONObject().put("token", token).put("platform", "android"))

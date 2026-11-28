@@ -63,3 +63,15 @@ export const NotifyRequest = z.object({
 
 // POST /api/jobs/:id/dive: one turn. No message starts (or restarts) the dive.
 export const DiveTurn = z.object({ message: z.string().min(1).max(4000).nullable().default(null) });
+
+// PUT /api/agent/course: a short course the agent drafted for one big gap in a deep dive's plan.
+// Lessons are checked with the same schema and checks as any other lesson (the Worker does it).
+export const CourseUpload = z.object({
+  posting_id: z.string().regex(/^[a-z0-9-]+$/),
+  skill: z.string().min(1),
+  chapter: z.object({ slug: z.string().regex(/^[a-z0-9-]+$/).max(120), title: z.string().min(1), overview: z.string().optional() }),
+  lessons: z.array(z.unknown()).min(1).max(5),
+});
+
+// PUT /api/agent/cards: recall cards for a dive's gaps, linked back to the dive's plan.
+export const GapCards = z.object({ posting_id: z.string().regex(/^[a-z0-9-]+$/), deck: z.string().min(1), upload: z.unknown() });

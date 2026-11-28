@@ -8,7 +8,8 @@ import { getChapter } from "./routes/chapters.ts";
 import { getSubject, getSubjects } from "./routes/subjects.ts";
 import { postEvents } from "./routes/events.ts";
 import { getCards, getStats, putCards, postReviews } from "./routes/recall.ts";
-import { getAgentPostings, getDive, getDiveProgress, getJob, getJobs, getMe, patchJob, postDevice, postDive, postNotify, putScan } from "./routes/jobs.ts";
+import { NUDGE_CRON, SCAN_CRON, nudgeFor, sendNudges, startScan } from "./schedule.ts";
+import { getAgentPostings, getDive, getDiveProgress, getJob, getJobs, getMe, patchJob, postDevice, postDive, postNotify, putCourse, putGapCards, putScan } from "./routes/jobs.ts";
 import { getBudget, putChapter, postSource, postDraft, postRevise, postEdit, postSubject, putSubject, postChapter, postBook, postContents, deleteThing } from "./routes/drafting.ts";
 import {
   listSubjects,
@@ -70,6 +71,15 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PUT", /^\/api\/agent\/scan$/, putScan],
   ["GET", /^\/api\/agent\/postings$/, getAgentPostings],
   ["POST", /^\/api\/agent\/notify$/, postNotify],
+  ["PUT", /^\/api\/agent\/course$/, putCourse],
+  ["PUT", /^\/api\/agent\/cards$/, putGapCards],
+  // On demand, for testing and the demo: the agent asks for today's learning nudge now.
+  ["POST", /^\/api\/agent\/nudge$/, async ({ env, owner }) => {
+    const nudge = await nudgeFor(env, owner);
+    if (!nudge) return json({ sent: 0, note: "Nothing to nudge about right now." });
+    const lines = await sendNudges(env);
+    return json({ nudge, lines });
+  }],
   ["POST", /^\/api\/devices$/, postDevice],
   ["GET", /^\/api\/me$/, getMe],
   ["GET", /^\/api\/jobs$/, getJobs],
@@ -123,5 +133,11 @@ export default {
       }
     }
     return json({ error: "Not found." }, 404);
+  },
+
+  // The Worker's cron triggers (wrangler.jsonc > triggers): the twice-weekly scan and the daily nudge.
+  async scheduled(event, env, ctx) {
+    const work = event.cron === SCAN_CRON ? startScan(env).then((l) => [l]) : event.cron === NUDGE_CRON ? sendNudges(env) : Promise.resolve([`unknown cron ${event.cron}`]);
+    ctx.waitUntil(work.then((lines) => lines.forEach((l) => console.log(`[${event.cron}] ${l}`))));
   },
 } satisfies ExportedHandler<Env>;

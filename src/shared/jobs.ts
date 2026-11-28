@@ -50,3 +50,13 @@ export const ScanUpload = z.object({
 });
 
 export const StatusChange = z.object({ status: z.enum(JOB_STATUSES) });
+
+// POST /api/devices: the phone registers its push token (piece 4).
+export const DeviceRegistration = z.object({ token: z.string().min(20).max(4096), platform: z.enum(["android"]).default("android") });
+
+// POST /api/agent/notify: the agent asks for a push to the owner's phones.
+export const NotifyRequest = z.object({
+  title: z.string().min(1).max(120),
+  body: z.string().min(1).max(500),
+  open: z.enum(["jobs"]).default("jobs"), // which screen a tap opens
+});

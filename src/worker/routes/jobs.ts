@@ -5,7 +5,8 @@
 //
 // Both reach handlers with `owner` already decided, so every query is scoped to one person.
 
-import { ScanUpload, StatusChange, type Posting } from "../../shared/jobs.ts";
+import { DeviceRegistration, NotifyRequest, ScanUpload, StatusChange, type Posting } from "../../shared/jobs.ts";
+import { sendPush, type ServiceAccount } from "../fcm.ts";
 import { json } from "../http.ts";
 import type { Ctx } from "../index.ts";
 
@@ -108,4 +109,39 @@ export async function patchJob({ env, request, owner }: OwnerCtx, id: string): P
 // GET /api/me: who the token belongs to (the app shows it, and it's a cheap sign-in check).
 export async function getMe({ owner }: OwnerCtx): Promise<Response> {
   return json({ email: owner });
+}
+
+// POST /api/devices  {token}: the phone's push token, after sign-in and whenever Firebase renews it.
+export async function postDevice({ env, request, owner }: OwnerCtx): Promise<Response> {
+  const parsed = DeviceRegistration.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("device", parsed.error.issues);
+  const at = now();
+  await env.DB.prepare(
+    `INSERT INTO devices (token, owner, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (token) DO UPDATE SET owner = excluded.owner, updated_at = excluded.updated_at`,
+  ).bind(parsed.data.token, owner, parsed.data.platform, at, at).run();
+  return json({ registered: true });
+}
+
+// POST /api/agent/notify  {title, body, open}: the agent on the Sprite tells the owner's phones that
+// a scan finished. Tokens Firebase reports as gone are deleted.
+export async function postNotify({ env, request, owner }: OwnerCtx): Promise<Response> {
+  const parsed = NotifyRequest.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("notification", parsed.error.issues);
+  if (!env.FCM_SERVICE_ACCOUNT) return json({ error: "Push isn't set up on this server yet (FCM_SERVICE_ACCOUNT)." }, 503);
+  const { results } = await env.DB.prepare("SELECT token FROM devices WHERE owner = ?").bind(owner).all<{ token: string }>();
+  if (!results.length) return json({ sent: 0, devices: 0, note: "No phone has registered for notifications yet." });
+  const { title, body, open } = parsed.data;
+  const sent = await sendPush(JSON.parse(env.FCM_SERVICE_ACCOUNT) as ServiceAccount, results.map((r) => r.token), {
+    title, body, data: { open },
+  });
+  const gone = sent.filter((s) => !s.ok && s.gone).map((s) => s.token);
+  if (gone.length) await env.DB.batch(gone.map((t) => env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(t)));
+  const failed = sent.filter((s) => !s.ok && !s.gone);
+  return json({
+    sent: sent.filter((s) => s.ok).length,
+    devices: results.length,
+    removed: gone.length,
+    ...(failed.length ? { errors: failed.map((f) => (f.ok ? "" : f.error)) } : {}),
+  });
 }

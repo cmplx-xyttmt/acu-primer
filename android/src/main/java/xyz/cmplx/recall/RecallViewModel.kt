@@ -199,6 +199,24 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
         }
         refresh()
         loadJobs()
+        registerPush()
+    }
+
+    /**
+     * Sends this phone's push token to the server, once per token. Runs after sign-in and on each
+     * start (MainActivity), and quietly does nothing offline or on the old passphrase setup.
+     */
+    fun registerPush() {
+        if (store.idToken == null || !tokenOk()) return
+        viewModelScope.launch {
+            runCatching {
+                val token = Push.token()
+                if (token != store.pushTokenSent) {
+                    withContext(Dispatchers.IO) { api().registerDevice(token) }
+                    store.pushTokenSent = token
+                }
+            }
+        }
     }
 
     /** The button flow was cancelled or failed; or a silent renewal failed (then the sign-in screen shows). */

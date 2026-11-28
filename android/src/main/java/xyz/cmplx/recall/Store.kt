@@ -53,7 +53,12 @@ class Store(context: Context) {
             .remove("passphrase").apply()
     }
 
-    fun signOut() = prefs.edit().remove("idToken").remove("email").remove("tokenExp").apply()
+    fun signOut() = prefs.edit().remove("idToken").remove("email").remove("tokenExp").remove("pushSent").apply()
+
+    /** The push token the server last accepted, so it's only sent again when Firebase changes it. */
+    var pushTokenSent: String?
+        get() = prefs.getString("pushSent", null)
+        set(v) = prefs.edit().apply { if (v == null) remove("pushSent") else putString("pushSent", v) }.apply()
 
     // --- today's count from the server (all devices, flags excluded) -------------------------
     // Kept here so the footer still shows it offline. Reviews still in the outbox are added on top.

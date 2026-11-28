@@ -1,6 +1,14 @@
 package xyz.cmplx.recall
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -39,11 +47,21 @@ import xyz.cmplx.recall.ui.StatsScreen
  * Which screen shows is `state.screen` (see Screen in RecallViewModel.kt for why it lives there).
  */
 class MainActivity : ComponentActivity() {
+    /** Set when a notification tap opened (or brought back) the app: which screen to show. */
+    private var openFromPush by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFromPush = intent.getStringExtra(Push.EXTRA_OPEN)
+    }
+
     @OptIn(ExperimentalLayoutApi::class) // WindowInsets.isImeVisible
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Draw behind the status and navigation bars; the Column below pads itself with safeDrawingPadding.
         enableEdgeToEdge()
+        Push.createChannel(this)
+        openFromPush = intent?.getStringExtra(Push.EXTRA_OPEN)
         setContent {
             RecallTheme {
                 // viewModel() returns the same RecallViewModel across rotations, creating it the first time.
@@ -59,6 +77,25 @@ class MainActivity : ComponentActivity() {
                         vm.signedIn(GoogleAuth.signIn(this@MainActivity, silent))
                     } catch (e: Exception) {
                         vm.signInFailed(e.message ?: "Sign-in didn't finish.", silent)
+                    }
+                }
+
+                // Android 13+ asks before showing notifications. Ask once signed in, since that's when
+                // the job agent's notifications start to mean something; either answer is fine.
+                val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                LaunchedEffect(state.email) {
+                    if (state.email == null) return@LaunchedEffect
+                    vm.registerPush()
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+
+                // A tapped notification says which screen to open.
+                LaunchedEffect(openFromPush, state.configured) {
+                    if (openFromPush == "jobs" && state.configured) {
+                        vm.selectTab(Tab.JOBS)
+                        openFromPush = null
                     }
                 }
 

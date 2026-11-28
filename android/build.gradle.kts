@@ -3,6 +3,8 @@ plugins {
     id("com.android.application") version "9.5.1"
     // The Compose compiler is a Kotlin compiler plugin; its version must match the Kotlin version AGP uses.
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+    // Reads google-services.json (Firebase project acu-recall, kept out of git) for push notifications.
+    id("com.google.gms.google-services") version "4.4.4"
 }
 
 android {
@@ -50,6 +52,10 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // Push notifications (Hacksgiving piece 4): the job agent's "scan finished" message.
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     testImplementation("junit:junit:4.13.2")
 }

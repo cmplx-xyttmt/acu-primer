@@ -8,7 +8,7 @@ import { getChapter } from "./routes/chapters.ts";
 import { getSubject, getSubjects } from "./routes/subjects.ts";
 import { postEvents } from "./routes/events.ts";
 import { getCards, getStats, putCards, postReviews } from "./routes/recall.ts";
-import { getAgentPostings, getJob, getJobs, getMe, patchJob, putScan } from "./routes/jobs.ts";
+import { getAgentPostings, getJob, getJobs, getMe, patchJob, postDevice, postNotify, putScan } from "./routes/jobs.ts";
 import { getBudget, putChapter, postSource, postDraft, postRevise, postEdit, postSubject, putSubject, postChapter, postBook, postContents, deleteThing } from "./routes/drafting.ts";
 import {
   listSubjects,
@@ -69,6 +69,8 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   // The job agent (routes/jobs.ts): the Sprite through the gateway, and the signed-in app.
   ["PUT", /^\/api\/agent\/scan$/, putScan],
   ["GET", /^\/api\/agent\/postings$/, getAgentPostings],
+  ["POST", /^\/api\/agent\/notify$/, postNotify],
+  ["POST", /^\/api\/devices$/, postDevice],
   ["GET", /^\/api\/me$/, getMe],
   ["GET", /^\/api\/jobs$/, getJobs],
   ["GET", new RegExp(`^/api/jobs/${id}$`), getJob],
@@ -85,7 +87,7 @@ async function gate(url: URL, request: Request, env: Env): Promise<{ ok: true; o
     const g = await agentGate(auth, env);
     return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
   }
-  if (p === "/api/me" || p === "/api/jobs" || p.startsWith("/api/jobs/")) {
+  if (p === "/api/me" || p === "/api/devices" || p === "/api/jobs" || p.startsWith("/api/jobs/")) {
     const g = await userGate(auth, env);
     return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
   }

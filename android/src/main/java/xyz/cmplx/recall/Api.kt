@@ -39,6 +39,10 @@ class Api(baseUrl: String, private val idToken: String?, private val passphrase:
     fun setJobStatus(id: String, status: String): JSONObject =
         request("POST", "/api/jobs/$id/status", JSONObject().put("status", status))
 
+    /** Registers this phone's push token for the signed-in account. */
+    fun registerDevice(token: String): JSONObject =
+        request("POST", "/api/devices", JSONObject().put("token", token).put("platform", "android"))
+
     private fun request(method: String, path: String, body: JSONObject?): JSONObject {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {

@@ -24,7 +24,8 @@ data class SignedIn(val idToken: String, val email: String, val expiresAt: Long)
  * button again. Both need an Activity, which is why MainActivity runs them, not the ViewModel.
  */
 object GoogleAuth {
-    const val WEB_CLIENT_ID = "SET_IN_LOCAL_PROPERTIES"
+    /** From local.properties (googleWebClientId), through BuildConfig; see build.gradle.kts. */
+    val WEB_CLIENT_ID: String = BuildConfig.GOOGLE_WEB_CLIENT_ID
 
     /** Throws (GetCredentialException and friends) when the person cancels or no account fits. */
     suspend fun signIn(activity: Activity, silent: Boolean): SignedIn {

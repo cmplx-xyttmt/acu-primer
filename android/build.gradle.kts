@@ -1,3 +1,12 @@
+import java.util.Properties
+
+// The Google *Web* OAuth client id lives in local.properties (git-ignored), as
+// googleWebClientId=<id>.apps.googleusercontent.com, so it stays out of the public repo.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 plugins {
     // AGP 9 compiles Kotlin itself (built-in Kotlin 2.2.10), so there is no separate kotlin-android plugin.
     id("com.android.application") version "9.5.1"
@@ -19,9 +28,13 @@ android {
         targetSdk = 37
         versionCode = 3
         versionName = "0.3"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProps.getProperty("googleWebClientId", "")}\"")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

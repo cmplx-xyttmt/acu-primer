@@ -48,6 +48,12 @@ Kotlin, Jetpack Compose and Material 3, one Gradle module, no networking library
 
 You need the Android SDK at `~/Library/Android/sdk` (see `local.properties`) and Java 17 or newer.
 
+Two files stay out of git, so a fresh clone needs them before it builds:
+
+- `local.properties` gets a line `googleWebClientId=<id>.apps.googleusercontent.com`, the *Web*
+  OAuth client id that Google sign-in asks for (the Worker's `GOOGLE_CLIENT_IDS` must include it).
+- `google-services.json`, downloaded from the Firebase project, for push notifications.
+
 ```sh
 cd android
 ./gradlew test assembleDebug

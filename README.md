@@ -46,7 +46,7 @@ Here is one pass through it on the phone, from a real run on Sun Nov 29, 2026:
 The deep dive in 4 was for an AI platform role at Supabase. The Sprite wrote the lesson in 5 and
 the 9 cards behind 6 about five minutes after the dive ended.
 
-[![The 2-minute demo of the job agent on YouTube](docs/demo-thumb.png)](https://youtu.be/tnySBsqmrAg)
+The whole flow is in the [2-minute demo video](https://youtu.be/tnySBsqmrAg) (no audio, captions explain each step).
 
 ## How a lesson fits together
 

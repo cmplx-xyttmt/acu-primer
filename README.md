@@ -35,6 +35,19 @@ push notification.
 
 The agent's own code (the Sprite side) is in [job-agent](https://github.com/cmplx-xyttmt/job-agent).
 
+Here is one pass through it on the phone, from a real run on Sun Nov 29, 2026:
+
+| 1. A scan finishes | 2. The ranked list | 3. One job, skill by skill |
+|---|---|---|
+| <img src="docs/screenshots/push.png" width="250" alt="The push notification: 1 new job scored"> | <img src="docs/screenshots/jobs.png" width="250" alt="The Jobs tab, ranked by readiness"> | <img src="docs/screenshots/job.png" width="250" alt="Playlab's Head of Machine Learning, scored 38, with a quote per skill"> |
+| **4. After a deep dive** | **5. A lesson for a gap** | **6. A recall card for a gap** |
+| <img src="docs/screenshots/readiness.png" width="250" alt="Readiness after the dive: 47 to 42, and why"> | <img src="docs/screenshots/lesson.png" width="250" alt="A lesson the Sprite wrote: what a test case holds"> | <img src="docs/screenshots/card.png" width="250" alt="A recall card from the Supabase gaps deck"> |
+
+The deep dive in 4 was for an AI platform role at Supabase. The Sprite wrote the lesson in 5 and
+the 9 cards behind 6 about five minutes after the dive ended.
+
+[![The 2-minute demo of the job agent on YouTube](docs/demo-thumb.png)](https://youtu.be/tnySBsqmrAg)
+
 ## How a lesson fits together
 
 A **subject** (usually a book) has **chapters**, a chapter has **lessons** (usually one per

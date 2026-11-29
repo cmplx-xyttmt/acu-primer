@@ -33,7 +33,7 @@ turn runs Claude Code on the Sprite. It researches the company first, then quizz
 your answers, and ends with a plan for the gaps it found. When a scan finishes, the phone gets a
 push notification.
 
-The agent's own code lives in a separate repo that isn't public yet. <!-- TODO: link the job-agent repo -->
+The agent's own code (the Sprite side) is in [job-agent](https://github.com/cmplx-xyttmt/job-agent).
 
 ## How a lesson fits together
 

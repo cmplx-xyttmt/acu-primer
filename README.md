@@ -15,6 +15,11 @@ reviews those cards and shows the results of a job-search agent.
 authors draft, review and sign them off at `/author`. Claude drafts a lesson from a few book
 pages, and code checks the draft before anything is saved.
 
+<img src="docs/media/lesson-wrong-answer.gif" width="720" alt="A student picks a wrong answer, gets a hint and a simpler question, then answers the original question right">
+
+*A wrong answer on a statistics question. The hint explains that misconception, a simpler
+question comes first, and then the student tries the original question again.*
+
 **Recall.** Decks of cards scheduled with Leitner boxes: a right answer moves a card up a box and
 further out in time, a wrong one sends it back to box 1. Cards are reviewed on the web at
 `/recall` or on the phone. The Worker routes are under `/api/author/cards*` and the rules both
@@ -27,26 +32,9 @@ layout are in [`android/README.md`](android/README.md).
 
 **The job agent's side.** This part was built in November 2026 for Fly.io's Hacksgiving. An agent
 on a Fly.io Sprite scans job boards, scores each posting against a profile, and sends the results
-to this Worker. The phone shows the ranked list, and each job's skills with a score and the quote
-from the posting they came from. From a job you can start a deep dive, which is a chat where each
-turn runs Claude Code on the Sprite. It researches the company first, then quizzes you, grades
-your answers, and ends with a plan for the gaps it found. When a scan finishes, the phone gets a
-push notification.
-
-The agent's own code (the Sprite side) is in [job-agent](https://github.com/cmplx-xyttmt/job-agent).
-
-Here is one pass through it on the phone, from a real run on Sun Nov 29, 2026:
-
-| 1. A scan finishes | 2. The ranked list | 3. One job, skill by skill |
-|---|---|---|
-| <img src="docs/screenshots/push.png" width="250" alt="The push notification: 1 new job scored"> | <img src="docs/screenshots/jobs.png" width="250" alt="The Jobs tab, ranked by readiness"> | <img src="docs/screenshots/job.png" width="250" alt="Playlab's Head of Machine Learning, scored 38, with a quote per skill"> |
-| **4. After a deep dive** | **5. A lesson for a gap** | **6. A recall card for a gap** |
-| <img src="docs/screenshots/readiness.png" width="250" alt="Readiness after the dive: 47 to 42, and why"> | <img src="docs/screenshots/lesson.png" width="250" alt="A lesson the Sprite wrote: what a test case holds"> | <img src="docs/screenshots/card.png" width="250" alt="A recall card from the Supabase gaps deck"> |
-
-The deep dive in 4 was for an AI platform role at Supabase. The Sprite wrote the lesson in 5 and
-the 9 cards behind 6 about five minutes after the dive ended.
-
-The whole flow is in the [2-minute demo video](https://youtu.be/tnySBsqmrAg) (no audio, captions explain each step).
+to this Worker. The phone shows the ranked list and can start a deep dive on a job, a chat that
+quizzes you on the posting's skills. The agent's code and screenshots are in
+[job-agent](https://github.com/cmplx-xyttmt/job-agent).
 
 ## How a lesson fits together
 
@@ -60,6 +48,21 @@ misconception, a simpler question, or both. After two levels of help, the studen
 back to the reading and can skip for now. Every answer goes to the author's log, so they can
 follow one student's path through a chapter.
 
+Here is one module on a phone, with a wrong answer and then the right one:
+
+| The question | A wrong answer | The right answer |
+|---|---|---|
+| <img src="docs/media/phone-question.png" width="250" alt="A module: a short reading and a question with three options"> | <img src="docs/media/phone-wrong.png" width="250" alt="The parameter p picked: Not quite, an explanation, and a simpler question"> | <img src="docs/media/phone-right.png" width="250" alt="A point estimate picked: Right, and why"> |
+
+An exploration in the Tower of Hanoi lesson. The student predicts where disks 1 and 2 will be
+when the largest disk moves, steps through the moves, and sees what happened instead:
+
+<img src="docs/media/lesson-explore.gif" width="720" alt="The student locks in a prediction, steps through 8 moves of a 3-disk tower, and gets a Not what happens note">
+
+The author's log for that student. The wrong answer is marked with the misconception it showed:
+
+<img src="docs/media/student-log.png" width="720" alt="The student log: a wrong sort with its misconception, a simpler question, then right">
+
 Students need no account, only a name. Chapters they've opened keep working offline, and their
 answers queue up until the connection is back.
 
@@ -71,6 +74,9 @@ Claude drafts; a person decides what students see.
   proposes a chapter per book chapter and a lesson per section. When the bookmarks don't list
   sections, Claude reads the table of contents from a few pages (low effort, about $0.20 to
   $0.50). The PDF stays in the browser.
+
+  <img src="docs/media/author-book.gif" width="720" alt="Start from a book: an algorithms PDF is picked, and its bookmarks become 13 chapters with their sections">
+
 - **Drafting a lesson.** The browser cuts the section's pages out of the PDF and uploads only
   those (Anthropic Files API). One call to `claude-opus-5-5` at high effort gets the pages, the
   subject's learner brief, and, for sampling distributions, a catalogue of known
@@ -86,6 +92,9 @@ Claude drafts; a person decides what students see.
   suggestion to a part, and signs off. "Apply with Claude" revises one module from the open
   suggestions (medium effort), and the changed parts need approving again. Students only see
   signed-off lessons, unless the author turns on "show unreviewed" for a chapter.
+
+  <img src="docs/media/author-review.gif" width="720" alt="Review mode: the author plays a planned wrong answer and then the right one, and the Paths seen panel counts each path">
+
 - **Spend.** Every call's tokens and cost go to a `spend` table, the author screens show the
   month's total, and calls stop once it reaches `MONTHLY_BUDGET_USD` (15 by default, in
   `wrangler.jsonc`).

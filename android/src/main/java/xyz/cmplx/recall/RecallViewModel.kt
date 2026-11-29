@@ -22,8 +22,8 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.random.Random
 
-/** The four tabs in the bottom bar. Review is the default. */
-enum class Tab(val label: String) { REVIEW("Review"), DECKS("Decks"), GAMES("Games"), STATS("Stats") }
+/** The tabs in the bottom bar. Review is the default. Jobs is the job agent's list (Hacksgiving). */
+enum class Tab(val label: String) { REVIEW("Review"), JOBS("Jobs"), DECKS("Decks"), GAMES("Games"), STATS("Stats") }
 
 /**
  * Which screen is showing. Navigation here is a sealed interface held in the ViewModel's state, rather
@@ -39,6 +39,10 @@ sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class Session(val run: SessionRun) : Screen
     data class Game(val play: GamePlay) : Screen
+    /** One job from the Jobs tab, with its skills and scores. */
+    data class JobDetail(val id: String) : Screen
+    /** The deep dive on one job: a chat with the agent on the Sprite, then the gap plan. */
+    data class DiveChat(val id: String) : Screen
 }
 
 /** A deck session in progress (CONTRACT.md > Deck sessions). */
@@ -107,7 +111,29 @@ data class UiState(
     val waiting: Int = 0,
     val syncing: Boolean = false,
     val message: String? = null,
-)
+    // --- Google sign-in (Hacksgiving) ---
+    /** The signed-in Google account, or null on the old passphrase. */
+    val email: String? = null,
+    /** The token ran out or the server refused it: MainActivity tries a silent sign-in. */
+    val needsSignIn: Boolean = false,
+    /** Silent sign-in failed, so the sign-in screen shows with this reason. */
+    val signInError: String? = null,
+    // --- the job agent ---
+    val jobs: List<JobPosting> = emptyList(),
+    val lastRun: RunInfo? = null,
+    val jobsLoading: Boolean = false,
+    val jobsMessage: String? = null,
+    // --- the deep dive on screen ---
+    val dive: Dive? = null,
+    /** A turn is running on the Sprite. */
+    val diveBusy: Boolean = false,
+    /** What the agent has done so far in the running turn ("Searching the web: ..."), newest last. */
+    val diveSteps: List<String> = emptyList(),
+    val diveError: String? = null,
+) {
+    /** The sign-in screen shows when nobody is set up, or a silent renewal failed. */
+    val showSignIn: Boolean get() = !configured || signInError != null
+}
 
 /**
  * A ViewModel outlives the screen it serves: Android destroys and recreates the Activity when the phone
@@ -144,7 +170,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         _state.update {
-            it.copy(configured = store.configured, serverUrl = store.serverUrl, passphrase = store.passphrase)
+            it.copy(configured = store.configured, serverUrl = store.serverUrl, passphrase = store.passphrase, email = store.email)
         }
         // Load the cache under the sync lock, so a refresh that starts meanwhile waits for it.
         viewModelScope.launch {
@@ -156,7 +182,8 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
                     seen = runCatching { store.loadSeen() }.getOrDefault(emptyMap()).toMutableMap()
                     history = runCatching { store.loadHistory() }.getOrDefault(emptyList())
                     val stats = runCatching { store.loadStats() }.getOrNull()
-                    _state.update { it.copy(stats = stats) }
+                    val jobs = store.loadJobs()
+                    _state.update { it.copy(stats = stats, jobs = jobs?.jobs.orEmpty(), lastRun = jobs?.lastRun) }
                 }
                 _state.update { it.copy(loaded = true) }
                 showNext()
@@ -169,6 +196,65 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     fun openSettings() = _state.update { it.copy(editingSettings = true) }
 
     fun closeSettings() = _state.update { it.copy(editingSettings = false) }
+
+    // --- Google sign-in ------------------------------------------------------------------------
+
+    /** MainActivity got a token (from the button, or silently): keep it and sync with it. */
+    fun signedIn(s: SignedIn) {
+        store.saveSignIn(s)
+        _state.update {
+            it.copy(configured = true, editingSettings = false, needsSignIn = false, signInError = null,
+                email = s.email, passphrase = "", message = null)
+        }
+        refresh()
+        loadJobs()
+        registerPush()
+    }
+
+    /**
+     * Sends this phone's push token to the server, once per token. Runs after sign-in and on each
+     * start (MainActivity), and quietly does nothing offline or on the old passphrase setup.
+     */
+    fun registerPush() {
+        if (store.idToken == null || !tokenOk()) return
+        viewModelScope.launch {
+            runCatching {
+                val token = Push.token()
+                if (token != store.pushTokenSent) {
+                    withContext(Dispatchers.IO) { api().registerDevice(token) }
+                    store.pushTokenSent = token
+                }
+            }
+        }
+    }
+
+    /** The button flow was cancelled or failed; or a silent renewal failed (then the sign-in screen shows). */
+    fun signInFailed(reason: String, silent: Boolean) {
+        _state.update { it.copy(needsSignIn = false, signInError = if (silent) "Your sign-in ran out. Sign in again." else reason) }
+    }
+
+    fun signOut() {
+        store.signOut()
+        _state.update { it.copy(configured = store.configured, email = null, editingSettings = false) }
+    }
+
+    /**
+     * Before any network call: a Google token that has run out (or will within two minutes) is
+     * renewed first. Returns false and asks MainActivity to sign in silently; the call is retried
+     * from [signedIn]. Passphrase setups always pass.
+     */
+    private fun tokenOk(): Boolean {
+        if (store.idToken == null) return true
+        if (store.tokenExpiresAt - 120_000 > System.currentTimeMillis()) return true
+        _state.update { it.copy(needsSignIn = true) }
+        return false
+    }
+
+    fun saveServerUrl(url: String) {
+        store.serverUrl = url.trim().ifEmpty { Store.DEFAULT_URL }
+        _state.update { it.copy(serverUrl = store.serverUrl, editingSettings = false) }
+        refresh()
+    }
 
     fun saveSettings(url: String, passphrase: String) {
         store.serverUrl = url.trim().ifEmpty { Store.DEFAULT_URL }
@@ -221,6 +307,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTab(tab: Tab) {
         _state.update { it.copy(screen = Screen.Home(tab)) }
         if (tab == Tab.STATS || tab == Tab.DECKS) loadStats()
+        if (tab == Tab.JOBS) loadJobs()
         // A session or game may have answered the card Review was showing, so pick again.
         if (tab == Tab.REVIEW && reviewStale) { reviewStale = false; showNext() }
     }
@@ -230,6 +317,8 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
         when (val s = _state.value.screen) {
             is Screen.Session -> if (s.run.done) closeSession() else stopSession()
             is Screen.Game -> if (s.play.done) closeGame() else stopGame()
+            is Screen.JobDetail -> selectTab(Tab.JOBS)
+            is Screen.DiveChat -> openJob(s.id)
             is Screen.Home -> if (s.tab != Tab.REVIEW) selectTab(Tab.REVIEW) else return false
         }
         return true
@@ -239,7 +328,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sends waiting reviews (so the numbers include them), then fetches the stats and caches them. */
     fun loadStats() {
-        if (!store.configured) return
+        if (!store.configured || !tokenOk()) return
         viewModelScope.launch { fetchStats() }
     }
 
@@ -265,11 +354,130 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun statsError(e: Exception) = when {
-        e is ApiError && e.status == 401 -> "The server rejected the passphrase. Change it in Settings."
+        e is ApiError && e.status == 401 -> "The server refused this sign-in. Sign in again in Settings."
         e is ApiError && e.status == 404 -> "The server doesn't have the stats endpoint yet."
         e is ApiError -> "Server error ${e.status}: ${e.message}"
         e is IOException -> "Offline. Showing the last stats saved on this phone."
         else -> "Couldn't load stats: ${e.message}"
+    }
+
+    // --- the job agent ------------------------------------------------------------------------
+
+    /** Fetches the ranked list the agent on the Sprite wrote, and caches it for offline. */
+    fun loadJobs() {
+        if (!store.configured || !tokenOk()) return
+        if (store.idToken == null) {
+            _state.update { it.copy(jobsMessage = "Sign in with Google (Settings) to see jobs.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(jobsLoading = true) }
+            try {
+                val raw = withContext(Dispatchers.IO) { api().getJobs() }
+                withContext(disk) { store.saveJobs(raw) }
+                val reply = JobsJson.parse(raw)
+                _state.update { it.copy(jobs = reply.jobs, lastRun = reply.lastRun, jobsMessage = null) }
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) _state.update { it.copy(needsSignIn = true) }
+                _state.update {
+                    it.copy(jobsMessage = when {
+                        e is ApiError && e.status == 401 -> "Signing in again…"
+                        e is ApiError -> "Server error ${e.status}: ${e.message}"
+                        e is IOException -> "Offline. Showing the jobs saved on this phone."
+                        else -> "Couldn't load jobs: ${e.message}"
+                    })
+                }
+            }
+            _state.update { it.copy(jobsLoading = false) }
+        }
+    }
+
+    fun openJob(id: String) = _state.update { it.copy(screen = Screen.JobDetail(id)) }
+
+    // --- deep dives ---------------------------------------------------------------------------
+
+    /** Opens the dive screen: loads an existing dive, or starts one if there's none. */
+    fun openDive(id: String) {
+        _state.update { it.copy(screen = Screen.DiveChat(id), dive = null, diveError = null) }
+        if (!tokenOk()) return
+        viewModelScope.launch {
+            _state.update { it.copy(diveBusy = true) }
+            try {
+                val existing = withContext(Dispatchers.IO) { api().getDive(id) }
+                if (existing != null) _state.update { it.copy(dive = DiveJson.parse(existing)) }
+                else runTurn(id, null)
+            } catch (e: Exception) {
+                _state.update { it.copy(diveError = diveError(e)) }
+            }
+            _state.update { it.copy(diveBusy = false) }
+        }
+    }
+
+    /** Sends an answer (or null to start over). Shows it at once; the agent's reply follows. */
+    fun diveSend(id: String, message: String?) {
+        if (_state.value.diveBusy || !tokenOk()) return
+        val text = message?.trim()?.ifEmpty { null }
+        _state.update { s ->
+            s.copy(
+                dive = if (text == null) null else s.dive?.let { it.copy(messages = it.messages + DiveMessage(false, text)) },
+                diveError = null,
+            )
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(diveBusy = true) }
+            try {
+                runTurn(id, text)
+            } catch (e: Exception) {
+                _state.update { it.copy(diveError = diveError(e)) }
+            }
+            _state.update { it.copy(diveBusy = false) }
+        }
+    }
+
+    private suspend fun runTurn(id: String, message: String?) {
+        // While the turn runs on the Sprite, ask every two seconds what it has done so far.
+        val poll = viewModelScope.launch {
+            _state.update { it.copy(diveSteps = emptyList()) }
+            delay(1500)
+            while (true) {
+                runCatching { withContext(Dispatchers.IO) { api().getDiveProgress(id) } }
+                    .onSuccess { steps -> _state.update { it.copy(diveSteps = steps) } }
+                delay(2000)
+            }
+        }
+        val reply = try {
+            withContext(Dispatchers.IO) { api().postDive(id, message) }
+        } finally {
+            poll.cancel()
+            _state.update { it.copy(diveSteps = emptyList()) }
+        }
+        val dive = DiveJson.parse(reply)
+        _state.update { s ->
+            s.copy(dive = dive, jobs = if (dive.done) s.jobs.map { if (it.id == id) it.copy(status = "dived") else it } else s.jobs)
+        }
+    }
+
+    private fun diveError(e: Exception) = when {
+        e is ApiError && e.status == 401 -> { _state.update { it.copy(needsSignIn = true) }; "Signing in again. Send it once more." }
+        e is ApiError && e.status == 409 -> "The agent is still on your last answer. Give it a moment."
+        e is ApiError -> e.message ?: "Server error ${e.status}"
+        e is java.net.SocketTimeoutException -> "The agent took too long. Try sending again."
+        e is IOException -> "Offline. Your answer wasn't sent."
+        else -> "Something went wrong: ${e.message}"
+    }
+
+    /** Shortlist, skip...: shown at once, then sent; put back if the server refuses. */
+    fun setJobStatus(id: String, status: String) {
+        val before = _state.value.jobs
+        _state.update { s -> s.copy(jobs = s.jobs.map { if (it.id == id) it.copy(status = status) else it }) }
+        if (!tokenOk()) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { api().setJobStatus(id, status) }
+            } catch (e: Exception) {
+                _state.update { it.copy(jobs = before, jobsMessage = "Couldn't save that: ${e.message}") }
+            }
+        }
     }
 
     // --- deck sessions ------------------------------------------------------------------------
@@ -426,7 +634,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Pull on open and on the Sync button: send waiting reviews first, then fetch the cards. */
     fun refresh() {
-        if (!store.configured) return
+        if (!store.configured || !tokenOk()) return
         viewModelScope.launch {
             _state.update { it.copy(syncing = true) }
             syncLock.withLock {
@@ -438,7 +646,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun flush() {
-        if (!store.configured) return
+        if (!store.configured || !tokenOk()) return
         viewModelScope.launch {
             syncLock.withLock { flushLocked() }
             publishCounts()
@@ -487,8 +695,10 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun report(e: Exception) {
+        if (e is ApiError && e.status == 401 && store.idToken != null) _state.update { it.copy(needsSignIn = true) }
         val msg = when {
-            e is ApiError && e.status == 401 -> "The server rejected the passphrase. Change it in Settings."
+            e is ApiError && e.status == 401 && store.idToken != null -> "Signing in again…"
+            e is ApiError && e.status == 401 -> "The server rejected the passphrase. Sign in with Google in Settings."
             e is ApiError -> "Server error ${e.status}: ${e.message}"
             e is IOException -> "Offline. Showing saved cards; reviews will sync later."
             else -> "Sync failed: ${e.message}"
@@ -496,7 +706,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(message = msg) }
     }
 
-    private fun api() = Api(store.serverUrl, store.passphrase)
+    private fun api() = Api(store.serverUrl, store.idToken, store.passphrase)
 
     private fun saveAll() {
         val d = decks; val c = cards; val o = outbox; val s = seen.toMap(); val h = history

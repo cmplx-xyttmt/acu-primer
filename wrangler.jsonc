@@ -22,6 +22,11 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	// The job agent's schedule (src/worker/schedule.ts): scans Mon and Thu 06:00 Kampala time, and a
+	// daily 08:00 learning nudge. Cron times are UTC.
+	"triggers": {
+		"crons": ["0 3 * * MON,THU", "0 5 * * *"]
+	},
 	"vars": {
 		"DRAFT_MODEL": "claude-opus-5-5",
 		// Claude calls stop for the month once logged spend reaches this many dollars.

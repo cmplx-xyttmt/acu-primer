@@ -1,8 +1,19 @@
+import java.util.Properties
+
+// The Google *Web* OAuth client id lives in local.properties (git-ignored), as
+// googleWebClientId=<id>.apps.googleusercontent.com, so it stays out of the public repo.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 plugins {
     // AGP 9 compiles Kotlin itself (built-in Kotlin 2.2.10), so there is no separate kotlin-android plugin.
     id("com.android.application") version "9.5.1"
     // The Compose compiler is a Kotlin compiler plugin; its version must match the Kotlin version AGP uses.
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+    // Reads google-services.json (Firebase project acu-recall, kept out of git) for push notifications.
+    id("com.google.gms.google-services") version "4.4.4"
 }
 
 android {
@@ -15,11 +26,15 @@ android {
         applicationId = "xyz.cmplx.recall"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProps.getProperty("googleWebClientId", "")}\"")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -44,6 +59,16 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+
+    // Sign in with Google (Hacksgiving): Credential Manager, its Play services backend, and the
+    // Google ID token type. The ID token goes to the Worker as `Authorization: Bearer`.
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // Push notifications (Hacksgiving piece 4): the job agent's "scan finished" message.
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     testImplementation("junit:junit:4.13.2")
 }

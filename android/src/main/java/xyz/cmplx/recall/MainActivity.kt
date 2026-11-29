@@ -1,6 +1,14 @@
 package xyz.cmplx.recall
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -12,15 +20,21 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import xyz.cmplx.recall.ui.BottomBar
 import xyz.cmplx.recall.ui.DecksScreen
+import xyz.cmplx.recall.ui.DiveScreen
 import xyz.cmplx.recall.ui.GameScreen
 import xyz.cmplx.recall.ui.GamesScreen
+import xyz.cmplx.recall.ui.JobDetailScreen
+import xyz.cmplx.recall.ui.JobsScreen
 import xyz.cmplx.recall.ui.Notes
 import xyz.cmplx.recall.ui.RecallTheme
 import xyz.cmplx.recall.ui.ReviewScreen
@@ -34,11 +48,21 @@ import xyz.cmplx.recall.ui.StatsScreen
  * Which screen shows is `state.screen` (see Screen in RecallViewModel.kt for why it lives there).
  */
 class MainActivity : ComponentActivity() {
+    /** Set when a notification tap opened (or brought back) the app: which screen to show. */
+    private var openFromPush by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFromPush = intent.getStringExtra(Push.EXTRA_OPEN)
+    }
+
     @OptIn(ExperimentalLayoutApi::class) // WindowInsets.isImeVisible
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Draw behind the status and navigation bars; the Column below pads itself with safeDrawingPadding.
         enableEdgeToEdge()
+        Push.createChannel(this)
+        openFromPush = intent?.getStringExtra(Push.EXTRA_OPEN)
         setContent {
             RecallTheme {
                 // viewModel() returns the same RecallViewModel across rotations, creating it the first time.
@@ -46,6 +70,40 @@ class MainActivity : ComponentActivity() {
                 // collectAsStateWithLifecycle turns the StateFlow into Compose state, and stops
                 // collecting while the app is in the background.
                 val state by vm.state.collectAsStateWithLifecycle()
+                val scope = rememberCoroutineScope()
+
+                // Sign in with Google needs an Activity, so it runs here and hands the token to the ViewModel.
+                fun signIn(silent: Boolean) = scope.launch {
+                    try {
+                        vm.signedIn(GoogleAuth.signIn(this@MainActivity, silent))
+                    } catch (e: Exception) {
+                        vm.signInFailed(e.message ?: "Sign-in didn't finish.", silent)
+                    }
+                }
+
+                // Android 13+ asks before showing notifications. Ask once signed in, since that's when
+                // the job agent's notifications start to mean something; either answer is fine.
+                val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                LaunchedEffect(state.email) {
+                    if (state.email == null) return@LaunchedEffect
+                    vm.registerPush()
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+
+                // A tapped notification says which screen to open.
+                LaunchedEffect(openFromPush, state.configured) {
+                    if (openFromPush == "jobs" && state.configured) {
+                        vm.selectTab(Tab.JOBS)
+                        openFromPush = null
+                    }
+                }
+
+                // The token ran out or the server refused it: renew it without any UI if possible.
+                LaunchedEffect(state.needsSignIn) {
+                    if (state.needsSignIn) signIn(silent = true)
+                }
 
                 // Runs each time the app comes to the foreground: the "pull on open".
                 LifecycleStartEffect(Unit) {
@@ -53,14 +111,17 @@ class MainActivity : ComponentActivity() {
                     onStopOrDispose { }
                 }
 
-                if (!state.configured || state.editingSettings) {
+                if (state.showSignIn || state.editingSettings) {
                     // The back gesture leaves Settings instead of closing the app.
                     BackHandler(enabled = state.editingSettings) { vm.closeSettings() }
                     SetupScreen(
                         initialUrl = state.serverUrl,
-                        initialPassphrase = state.passphrase,
-                        canCancel = state.configured,
-                        onSave = vm::saveSettings,
+                        email = state.email,
+                        error = state.signInError,
+                        canCancel = state.configured && state.signInError == null,
+                        onGoogle = { signIn(silent = false) },
+                        onSaveUrl = vm::saveServerUrl,
+                        onSignOut = vm::signOut,
                         onCancel = vm::closeSettings,
                     )
                     return@RecallTheme
@@ -84,6 +145,7 @@ class MainActivity : ComponentActivity() {
                                 onSettings = vm::openSettings,
                                 modifier = body,
                             )
+                            Tab.JOBS -> JobsScreen(state, onOpen = vm::openJob, onRefresh = vm::loadJobs, modifier = body)
                             Tab.DECKS -> DecksScreen(state, onStart = vm::startSession, onRefresh = vm::loadStats, modifier = body)
                             Tab.GAMES -> GamesScreen(onStart = vm::startGame, modifier = body)
                             Tab.STATS -> StatsScreen(state, onRefresh = vm::loadStats, modifier = body)
@@ -93,6 +155,20 @@ class MainActivity : ComponentActivity() {
                             onAnswer = vm::sessionAnswer,
                             onStop = vm::stopSession,
                             onClose = vm::closeSession,
+                            modifier = body,
+                        )
+                        is Screen.JobDetail -> JobDetailScreen(
+                            job = state.jobs.firstOrNull { it.id == screen.id },
+                            onBack = { vm.selectTab(Tab.JOBS) },
+                            onStatus = vm::setJobStatus,
+                            onDive = vm::openDive,
+                            modifier = body,
+                        )
+                        is Screen.DiveChat -> DiveScreen(
+                            job = state.jobs.firstOrNull { it.id == screen.id },
+                            state = state,
+                            onBack = { vm.openJob(screen.id) },
+                            onSend = { vm.diveSend(screen.id, it) },
                             modifier = body,
                         )
                         is Screen.Game -> GameScreen(

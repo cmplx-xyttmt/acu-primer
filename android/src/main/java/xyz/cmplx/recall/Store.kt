@@ -25,6 +25,7 @@ class Store(context: Context) {
     private val seenFile = File(dir, "seen.json")
     private val statsFile = File(dir, "stats.json")
     private val historyFile = File(dir, "history.json")
+    private val jobsFile = File(dir, "jobs.json")
 
     // --- settings -------------------------------------------------------------------------
 
@@ -36,7 +37,28 @@ class Store(context: Context) {
         get() = prefs.getString("passphrase", null) ?: ""
         set(v) = prefs.edit().putString("passphrase", v).apply()
 
-    val configured: Boolean get() = prefs.contains("passphrase")
+    /** Signed in with Google, or set up with the old passphrase. */
+    val configured: Boolean get() = prefs.contains("idToken") || prefs.contains("passphrase")
+
+    // --- Google sign-in (Hacksgiving) -------------------------------------------------------
+    // The ID token lives in the app's private prefs. It lasts about an hour; MainActivity renews it.
+
+    val idToken: String? get() = prefs.getString("idToken", null)
+    val email: String? get() = prefs.getString("email", null)
+    val tokenExpiresAt: Long get() = prefs.getLong("tokenExp", 0)
+
+    fun saveSignIn(s: SignedIn) {
+        // Signing in replaces the passphrase: the Worker takes the Google token on every route.
+        prefs.edit().putString("idToken", s.idToken).putString("email", s.email).putLong("tokenExp", s.expiresAt)
+            .remove("passphrase").apply()
+    }
+
+    fun signOut() = prefs.edit().remove("idToken").remove("email").remove("tokenExp").remove("pushSent").apply()
+
+    /** The push token the server last accepted, so it's only sent again when Firebase changes it. */
+    var pushTokenSent: String?
+        get() = prefs.getString("pushSent", null)
+        set(v) = prefs.edit().apply { if (v == null) remove("pushSent") else putString("pushSent", v) }.apply()
 
     // --- today's count from the server (all devices, flags excluded) -------------------------
     // Kept here so the footer still shows it offline. Reviews still in the outbox are added on top.
@@ -76,6 +98,12 @@ class Store(context: Context) {
     }
 
     fun saveSeen(seen: Map<String, Long>) = write(seenFile, JSONObject(seen as Map<*, *>).toString())
+
+    // --- jobs (the last reply from GET /api/jobs, for offline) -----------------------------------
+
+    fun loadJobs(): JobsReply? = read(jobsFile)?.let { runCatching { JobsJson.parse(JSONObject(it)) }.getOrNull() }
+
+    fun saveJobs(raw: JSONObject) = write(jobsFile, raw.toString())
 
     // --- stats (the last reply from GET /stats, for offline) -------------------------------------
 

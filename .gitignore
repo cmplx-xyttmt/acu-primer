@@ -31,3 +31,6 @@ content/drafts/
 
 # The forgetting tool's personal notes, cards and recall sessions (kept private, Nov 17)
 /forgetting/
+
+# Firebase config for the Android app (project acu-recall); kept out of this public repo.
+/android/google-services.json

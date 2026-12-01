@@ -4,7 +4,7 @@
   // deck session: every card in one deck, weakest first, answers counting for real. Answers move the card here at once (the same Leitner rules
   // the Worker uses) and go to the Worker in the background; ones that fail wait in an outbox.
   import { authorApi, ApiError } from "../lib/api.ts";
-  import { localDay, nextQueue, numberRight, schedule, sessionQueue, type Deck, type DeckStats, type Grade, type Review, type ScheduledCard } from "../../shared/recall.ts";
+  import { DAILY_GOAL, localDay, nextQueue, numberRight, schedule, sessionQueue, type Deck, type DeckStats, type Grade, type Review, type ScheduledCard } from "../../shared/recall.ts";
   import AuthorBar from "./AuthorBar.svelte";
   import CardText from "./CardText.svelte";
 
@@ -30,6 +30,8 @@
   let outbox = $state<Review[]>(loadOutbox());
   let today = $state(localDay());
   let reviewedToday = $state(0);
+  // Past the daily goal the page says "done for today"; this is set when Isaac chooses to keep going.
+  let keepGoing = $state(false);
 
   // The card on screen, and how it's been answered so far.
   let current = $state<ScheduledCard | null>(null);
@@ -270,6 +272,14 @@
       <button class="btn-secondary" onclick={() => startSession(session!.deck)}>Go through the deck again</button>
       <button class="btn" onclick={showDecks}>Back to decks</button>
     </div>
+  {:else if view === "review" && reviewedToday >= DAILY_GOAL && !keepGoing}
+    <section class="deck">
+      <div class="meta"><span class="label">Done for today</span></div>
+      <p class="stat">{reviewedToday} answered. {#if queue.due.length > 0}{queue.due.length} more are due; they can wait until tomorrow.{:else}Nothing else is due.{/if}</p>
+    </section>
+    <div class="actions">
+      <button class="btn-secondary" onclick={() => (keepGoing = true)}>Keep going</button>
+    </div>
   {:else if !current}
     <p>There are no cards yet. Run <code>/cards</code> in a Claude Code session to add some.</p>
   {:else}
@@ -353,7 +363,7 @@
   {/if}
   {#if cards}
     <p class="footer label quiet">
-      Today: {reviewedToday} reviewed{#if outbox.length > 0} · {outbox.length} waiting to sync{/if}
+      Today: {reviewedToday} of {DAILY_GOAL}{#if outbox.length > 0} · {outbox.length} waiting to sync{/if}
     </p>
   {/if}
 </main>

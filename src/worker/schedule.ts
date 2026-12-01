@@ -5,11 +5,14 @@
 //     jobs, sends the "scan finished" push through /api/agent/notify.
 //   Every day 05:00 UTC (08:00 in Kampala): the learning nudge. One push, only when there's something
 //     to do: a deep dive left half done, or jobs the agent picked for a dive that haven't had one.
+//     Same time, a second push for Recall when cards are due (forgetting/GRILL.md, Dec 1 2026).
 //
 // Scans are twice a week on purpose: the watched boards post a handful of jobs a week, so a daily scan
 // is mostly empty days. The daily push is about learning, not about new jobs.
 
 import { sendPush, type ServiceAccount } from "./fcm.ts";
+import { DAILY_GOAL, localDay } from "../shared/recall.ts";
+import { ACTIVE } from "./routes/recall.ts";
 
 export const SCAN_CRON = "0 3 * * MON,THU";
 export const NUDGE_CRON = "0 5 * * *";
@@ -56,6 +59,20 @@ export async function nudgeFor(env: Env, owner: string): Promise<{ title: string
   return null;
 }
 
+/** The Recall push for today, or null when nothing is due. Recall has one user, so it goes to every phone. */
+export async function recallNudge(env: Env, day: string): Promise<{ title: string; body: string } | null> {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM recall_cards c WHERE c.flagged_at IS NULL AND c.due <= ? AND ${ACTIVE}`,
+  ).bind(day).first<{ n: number }>();
+  const due = row?.n ?? 0;
+  if (due === 0) return null;
+  const today = Math.min(due, DAILY_GOAL);
+  return {
+    title: `Recall: ${today} card${today === 1 ? "" : "s"} today`,
+    body: `About ${Math.max(1, Math.round(today / 4))} minutes.${due > today ? ` ${due} due in all; the rest can wait.` : ""}`,
+  };
+}
+
 /** Sends today's nudge to each owner with a registered phone. Returns one line per owner, for the log. */
 export async function sendNudges(env: Env): Promise<string[]> {
   if (!env.FCM_SERVICE_ACCOUNT) return ["nudge skipped: FCM_SERVICE_ACCOUNT not set"];
@@ -71,6 +88,13 @@ export async function sendNudges(env: Env): Promise<string[]> {
     const gone = sent.filter((s) => !s.ok && s.gone).map((s) => s.token);
     if (gone.length) await env.DB.batch(gone.map((t) => env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(t)));
     lines.push(`${owner}: "${nudge.title}" to ${sent.filter((s) => s.ok).length} of ${tokens.length}`);
+  }
+  const recall = await recallNudge(env, localDay());
+  const tokens = results.map((r) => r.token);
+  if (!recall) lines.push("recall: nothing due");
+  else if (tokens.length) {
+    const sent = await sendPush(sa, tokens, { ...recall, data: { open: "recall" } });
+    lines.push(`recall: "${recall.title}" to ${sent.filter((s) => s.ok).length} of ${tokens.length}`);
   }
   return lines;
 }

@@ -47,6 +47,12 @@ data class Review(
     val note: String? = null,
 )
 
+/**
+ * The daily goal (forgetting/GRILL.md, Dec 1 2026): after this many answers in a day, Review says
+ * "done for today" and offers to keep going. Same number as DAILY_GOAL in src/shared/recall.ts.
+ */
+const val DAILY_GOAL = 20
+
 object Leitner {
     /** Days until the next review for boxes 1..5. */
     private val intervals = listOf(1, 2, 4, 8, 16)

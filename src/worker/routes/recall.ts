@@ -5,6 +5,9 @@ import { CardUpload, ReviewBatch, addDays, localDay, schedule, type Card, type C
 import { json } from "../http.ts";
 import type { Ctx } from "../index.ts";
 
+/** SQL for "card c is in a deck that isn't parked". */
+export const ACTIVE = "c.deck_id NOT IN (SELECT id FROM recall_decks WHERE parked = 1)";
+
 interface CardRow {
   id: string;
   deck_id: string;
@@ -16,15 +19,16 @@ interface CardRow {
 }
 
 // GET /api/author/cards?day=YYYY-MM-DD: every deck and card, with its schedule, and how many
-// answers were given on that day (the device's today), flags not counted.
+// answers were given on that day (the device's today), flags not counted. Parked decks and their
+// cards are left out, so every client skips them without knowing about parking.
 export async function getCards({ env, url }: Ctx): Promise<Response> {
   const day = url.searchParams.get("day") ?? localDay();
   const [decks, cards, today] = await env.DB.batch<Record<string, unknown>>([
-    env.DB.prepare("SELECT id, title, work FROM recall_decks ORDER BY title"),
+    env.DB.prepare("SELECT id, title, work FROM recall_decks WHERE parked = 0 ORDER BY title"),
     env.DB.prepare(
       `SELECT c.id, c.deck_id, c.body, c.box, c.due, c.flagged_at,
               (SELECT MAX(r.at) FROM recall_reviews r WHERE r.card_id = c.id) AS last_seen
-       FROM recall_cards c ORDER BY c.id`,
+       FROM recall_cards c WHERE ${ACTIVE} ORDER BY c.id`,
     ),
     env.DB.prepare("SELECT COUNT(*) AS n FROM recall_reviews WHERE day = ? AND grade != 'flag'").bind(day),
   ]);
@@ -121,16 +125,16 @@ export async function getStats({ env, url }: Ctx): Promise<Response> {
   const day = url.searchParams.get("day") ?? localDay();
   const since = addDays(day, -13); // today and the 13 days before it
   const [decks, cards, answers] = await env.DB.batch<Record<string, unknown>>([
-    env.DB.prepare("SELECT id, title FROM recall_decks ORDER BY title"),
+    env.DB.prepare("SELECT id, title FROM recall_decks WHERE parked = 0 ORDER BY title"),
     env.DB.prepare(
       `SELECT c.deck_id, c.box,
               EXISTS (SELECT 1 FROM recall_reviews r WHERE r.card_id = c.id AND r.grade != 'flag') AS seen,
               (SELECT MAX(r.at) FROM recall_reviews r WHERE r.card_id = c.id AND r.grade != 'flag') AS last
-       FROM recall_cards c WHERE c.flagged_at IS NULL`,
+       FROM recall_cards c WHERE c.flagged_at IS NULL AND ${ACTIVE}`,
     ),
     env.DB.prepare(
       `SELECT c.deck_id, r.grade, COUNT(*) AS n FROM recall_reviews r JOIN recall_cards c ON c.id = r.card_id
-       WHERE r.day >= ? AND r.day <= ? AND r.grade IN ('again', 'hard', 'good', 'right', 'wrong')
+       WHERE ${ACTIVE} AND r.day >= ? AND r.day <= ? AND r.grade IN ('again', 'hard', 'good', 'right', 'wrong')
        GROUP BY c.deck_id, r.grade`,
     ).bind(since, day),
   ]);

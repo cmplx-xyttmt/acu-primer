@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Arrangement
+import xyz.cmplx.recall.DAILY_GOAL
 import xyz.cmplx.recall.Grade
 import xyz.cmplx.recall.UiState
 
@@ -25,6 +27,7 @@ import xyz.cmplx.recall.UiState
 fun ReviewScreen(
     state: UiState,
     onAnswer: (Grade, String?) -> Unit,
+    onKeepGoing: () -> Unit,
     onSync: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -44,7 +47,25 @@ fun ReviewScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        if (pick == null) {
+        val doneForToday = state.reviewedToday >= DAILY_GOAL && state.keepGoingDay != java.time.LocalDate.now()
+        if (doneForToday) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Label("Done for today")
+                Text(
+                    "${state.reviewedToday} answered. " +
+                        if (state.dueCount > 0) "${state.dueCount} more are due; they can wait until tomorrow." else "Nothing else is due.",
+                    color = n.text, fontFamily = FontFamily.Serif, fontSize = 17.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
+                )
+                TextButton(onClick = onKeepGoing) {
+                    Text("Keep going", fontFamily = FontFamily.SansSerif, color = n.ink)
+                }
+            }
+        } else if (pick == null) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
                     when {
@@ -67,7 +88,7 @@ fun ReviewScreen(
         }
         Hairline()
         Text(
-            "Today: ${state.reviewedToday} reviewed · ${state.waiting} waiting to sync",
+            "Today: ${state.reviewedToday} of $DAILY_GOAL · ${state.waiting} waiting to sync",
             color = n.muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         )

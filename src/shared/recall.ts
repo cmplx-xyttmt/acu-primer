@@ -57,6 +57,11 @@ export interface CardState {
 }
 export type ScheduledCard = Card & CardState & { lastSeen?: string };
 
+// The daily goal (forgetting/GRILL.md, Dec 1 2026): after this many answers in a day the clients say
+// "done for today" and offer to keep going. Due cards past the goal just wait; nothing is marked wrong.
+// The Android app has the same number in Leitner.kt.
+export const DAILY_GOAL = 20;
+
 // Box n waits INTERVALS[n - 1] days.
 export const INTERVALS = [1, 2, 4, 8, 16];
 

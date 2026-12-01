@@ -108,6 +108,8 @@ data class UiState(
     val turn: Int = 0,
     val dueCount: Int = 0,
     val reviewedToday: Int = 0,
+    /** The day Isaac chose "Keep going" past the daily goal; null until he does. */
+    val keepGoingDay: java.time.LocalDate? = null,
     val waiting: Int = 0,
     val syncing: Boolean = false,
     val message: String? = null,
@@ -303,6 +305,9 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // --- navigation ---------------------------------------------------------------------------
+
+    /** Past the daily goal: show cards again for the rest of today. */
+    fun keepGoing() = _state.update { it.copy(keepGoingDay = java.time.LocalDate.now()) }
 
     fun selectTab(tab: Tab) {
         _state.update { it.copy(screen = Screen.Home(tab)) }

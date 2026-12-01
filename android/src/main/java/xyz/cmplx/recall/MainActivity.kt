@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
                         vm.selectTab(Tab.JOBS)
                         openFromPush = null
                     }
+                    // The 8am Recall push (forgetting/GRILL.md, Dec 1 2026).
+                    if (openFromPush == "recall" && state.configured) {
+                        vm.selectTab(Tab.REVIEW)
+                        openFromPush = null
+                    }
                 }
 
                 // The token ran out or the server refused it: renew it without any UI if possible.
@@ -141,6 +146,7 @@ class MainActivity : ComponentActivity() {
                             Tab.REVIEW -> ReviewScreen(
                                 state = state,
                                 onAnswer = vm::answer,
+                                onKeepGoing = vm::keepGoing,
                                 onSync = vm::refresh,
                                 onSettings = vm::openSettings,
                                 modifier = body,

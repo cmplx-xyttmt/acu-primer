@@ -1,0 +1,442 @@
+{
+  "id": "cmu-agents-02-slides",
+  "title": "Tool use: from schema to call to result",
+  "source": {
+    "book": "CMU 11-768 AI Agents, Fall 2026, lecture 2 slides (Tool Use), by Graham Neubig: https://www.cmu-agents.com/slides/lecture-02-tool-use.pdf (recording: https://www.youtube.com/watch?v=jXChFB4JSyw). This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Slides 3-59"
+  },
+  "outcomes": [
+    "Say what counts as a tool and when a call is worth making.",
+    "Follow a tool from its schema into the prompt and back out as a model-specific call.",
+    "Explain what constraints on a call can and can't guarantee.",
+    "Explain how an MCP server keeps API keys away from the model.",
+    "Work out how long serial and parallel tool calls take."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "What a tool is",
+      "reading": "The lecture's definition: a tool is an interface through which a language model can invoke an external program (search, a calculator, a browser, Python, an API). The model **proposes** a call; external software decides whether and how to run it.\n\nTools help in two ways. They **extend** the model (information or actions it doesn't have, like today's news or your bank balance) and **facilitate** (they do things a program does more reliably, like exact arithmetic). But a call costs time and money and can fail or do harm, so it's worth making only when the benefit beats that.\n\nOne thing that looks like a tool isn't: `finish(text)`, which returns the final answer and stops the loop. It runs no external program. The lecture calls it a **harness control action**.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "By the lecture's definition, is `finish(text)` a tool?",
+        "options": [
+          {
+            "id": "a",
+            "text": "No; it's a control action the harness handles, with no external program"
+          },
+          {
+            "id": "b",
+            "text": "Yes; anything in the model's tool list is a tool"
+          },
+          {
+            "id": "c",
+            "text": "Yes, because it changes the environment"
+          },
+          {
+            "id": "d",
+            "text": "No, because it takes text as input"
+          }
+        ],
+        "answer": "a",
+        "explanation": "A tool invokes an external program. finish just tells the harness to stop and return the text, so the lecture labels it a control action, even though it's called the same way as a tool.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Equates being called like a tool with being a tool.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "finish is written in the same call format, which is why it's easy to lump in. But the definition is about invoking an external program, and finish invokes nothing: the harness ends the loop."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Check the definition word by word: a tool invokes an external program. What program does finish run?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "From schema to call",
+      "reading": "Here's the path a tool takes, step by step.\n\nThe harness sends the API the messages plus each tool's **schema** (name, description, JSON Schema for the arguments). The chat template turns all of it into one sequence of text for the model. The model writes a call. The API response attaches a unique **call ID**.\n\nDifferent model families write calls in different formats. Qwen uses tags like `<function=get_weather>`. Mistral uses a `[TOOL_CALLS]` control token followed by JSON. DeepSeek uses its own invocation block. The lecture's summary: **one schema, model-specific serialisation and parsing**. The schema you write doesn't change between models; the text the model reads and writes does.",
+      "check": {
+        "id": "c2",
+        "type": "select",
+        "prompt": "You swap a Qwen model for a Mistral model in your harness. What has to change?",
+        "options": [
+          {
+            "id": "a",
+            "text": "How calls are rendered into the prompt and parsed back out"
+          },
+          {
+            "id": "b",
+            "text": "Every tool's JSON Schema"
+          },
+          {
+            "id": "c",
+            "text": "The tools themselves"
+          },
+          {
+            "id": "d",
+            "text": "Nothing; all models write calls the same way"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The schemas and tools stay the same. The chat template and the call parser are model-specific, so those change (usually the serving library handles it for you).",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks schemas are model-specific.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The schema is the stable part: name, description and argument types. What differs is how each model family writes the schema and the call as text, which is the template's and parser's job."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Assumes a single call format.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The lecture shows the same weather call in three formats: Qwen's tags, Mistral's [TOOL_CALLS] JSON and DeepSeek's invocation block. A parser for one won't read the others."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Of the four options, which part of the system is tied to how a particular model writes text?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "Results come back by ID",
+      "reading": "When a tool finishes, the harness adds a message with the role `tool`, the tool's output, and a `tool_call_id` that matches the ID of the call it answers.\n\nWith one call at a time this looks like bookkeeping. It matters once the model asks for **several calls at once**. They may finish in any order: the calendar before the weather, say. The IDs are how the model knows which result belongs to which request.\n\nSo when tools run concurrently, the harness must keep each call's ID with its result. Losing the pairing means the model reads the calendar result as the weather.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "The model asks for weather and calendar in one turn. The calendar call finishes first. How does the model tell the results apart?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Each result carries the ID of the call it answers"
+          },
+          {
+            "id": "b",
+            "text": "Results always come back in the order the calls were written"
+          },
+          {
+            "id": "c",
+            "text": "The harness waits and sends them in call order, so order is enough"
+          },
+          {
+            "id": "d",
+            "text": "The model guesses from the content"
+          }
+        ],
+        "answer": "a",
+        "explanation": "tool_call_id pairs every result with its call, so out-of-order completion is fine.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Assumes results arrive in call order.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Parallel calls finish whenever their tools finish. The lecture's code collects them with asyncio.gather and keeps each call ID with its value, because order alone can't be trusted."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks matching is left to the model.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Sometimes the content would give it away, but two calls to the same tool (weather in two cities) would be ambiguous. The ID makes the pairing exact."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "What field does the lecture put on every tool-result message?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "Constraints guarantee form, not truth",
+      "reading": "A model sometimes writes a broken call: a missing closing brace, and the harness can't parse it. Constraints prevent that at four levels: **syntax** (valid JSON), **shape** (the expected fields), **types** (city is a string) and **values** (units is C or F). JSON Schema expresses all four, and grammar-constrained decoding enforces them by masking any token that would break the rules.\n\nSo `{\"city\": \"Pgh\", \"units\": \"K\"}` can't be generated if the schema says units is C or F.\n\nThe lecture's warning is the important part: constraints ensure **form**, not truth, permissions, tool choice or task success. A perfectly valid call can still ask for the wrong city, use the wrong tool, or do something it shouldn't.",
+      "check": {
+        "id": "c4",
+        "type": "select",
+        "prompt": "Constrained decoding is on. The user asked about Pittsburgh, and the model calls get_weather with city \"Paris\". Could the constraint have stopped it?",
+        "options": [
+          {
+            "id": "a",
+            "text": "No; \"Paris\" is a valid string, and constraints only check form"
+          },
+          {
+            "id": "b",
+            "text": "Yes; constrained decoding guarantees correct arguments"
+          },
+          {
+            "id": "c",
+            "text": "Yes, if the schema marks city as required"
+          },
+          {
+            "id": "d",
+            "text": "No, because constraints only apply to the tool name"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The call has the right syntax, shape, type and allowed values, so every constraint is satisfied. Whether it's the right city is a question of meaning, which needs checks or evaluation elsewhere.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks valid means correct.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Constraints make wrong-format calls impossible, not wrong calls. city is a string, and \"Paris\" is a string. The lecture says constraints ensure form, not truth."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Confuses required with correct.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "required means the field must be present. It is present; it just holds the wrong city. No schema rule can know which city the user meant."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "List what the constraint checks (syntax, shape, types, allowed values). Does \"Paris\" break any of them?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "REST, MCP and who holds the key",
+      "reading": "There are two common ways to expose an API to an agent.\n\n**Directly:** the agent reads the API's description (OpenAPI) and calls it, often with `curl` from the shell, sending `-H \"X-API-Key: \\$WEATHER_API_KEY\"`. Simple, but the agent's shell now has the secret, and an agent with shell access could read it or misuse it.\n\n**Through an MCP server:** the agent talks to the server with one credential (an MCP key). The server checks it and calls the real API with a **different** credential (the upstream key) that only the server holds. The lecture calls this **credential brokering**: the model sees neither secret.\n\nMCP isn't required to call a REST API. It's an alternative interface that standardises discovery (`tools/list`) and calls (`tools/call`) and lets the server mediate access.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "Why put an MCP server between the agent and the weather API, instead of giving the agent curl and the API key?",
+        "options": [
+          {
+            "id": "a",
+            "text": "So the upstream key stays on the server and the agent never holds it"
+          },
+          {
+            "id": "b",
+            "text": "Because agents can't call REST APIs without MCP"
+          },
+          {
+            "id": "c",
+            "text": "Because MCP makes the API respond faster"
+          },
+          {
+            "id": "d",
+            "text": "So the model can see the key and use it more accurately"
+          }
+        ],
+        "answer": "a",
+        "explanation": "With curl, the agent's shell has the real key. With the MCP server, the agent holds only an MCP credential; the server uses its own upstream key.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks MCP is required to reach an API.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The lecture says the opposite: MCP is an alternative interface, not a requirement. Coding agents often call REST APIs directly with curl. The reason to add MCP here is control over credentials."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks the model should handle secrets.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The goal is the reverse. A secret the model can see can end up in its output or in a command it shouldn't run. Brokering keeps both keys out of the model's context."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "In the curl version, who can read the key? In the MCP version?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m6",
+      "title": "Serial versus parallel calls",
+      "reading": "Each round of the loop costs a model generation plus the tool's run time. Three independent lookups one after another, with generations of 0.8 s and tools of 1.2, 0.9 and 1.1 s, take $4 \\times 0.8 + 1.2 + 0.9 + 1.1 = 6.4$ s.\n\nIf the model asks for all three at once, the tools run together. Then it's one generation to ask, the **slowest** tool, and one generation to answer: $2 \\times 0.8 + \\max(1.2, 0.9, 1.1) = 2.8$ s.\n\nOnly parallelise calls that don't depend on each other. \"Find the customer ID, then fetch their orders, then refund one\" has to run in order: each call needs the previous result.",
+      "check": {
+        "id": "c6",
+        "type": "number",
+        "prompt": "Three independent calls, run in parallel. Each generation takes 1.0 s, and the tools take 2.0, 0.5 and 1.5 s. How many seconds does it take?",
+        "answer": 4.0,
+        "tolerance": 0.01,
+        "explanation": "One generation to request the calls, then the slowest tool (2.0 s), then one generation to answer: $2 \\times 1.0 + 2.0 = 4.0$ s.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "min": 5.9,
+              "max": 6.1
+            },
+            "misconception": {
+              "text": "Adds the tool times even though they run together.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "In parallel the tools overlap, so you wait only for the slowest one, 2.0 s, not 2.0 + 0.5 + 1.5. The total is two generations plus that: 4.0 s."
+              }
+            }
+          },
+          {
+            "match": {
+              "min": 2.9,
+              "max": 3.1
+            },
+            "misconception": {
+              "text": "Counts only one generation.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "There are two generations: one where the model asks for the calls, and one after the results arrive where it writes the answer. That's $2 \\times 1.0$, plus the 2.0 s wait."
+              }
+            }
+          },
+          {
+            "match": {
+              "min": 7.9,
+              "max": 8.1
+            },
+            "misconception": {
+              "text": "Works out the serial time instead.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "8.0 s is the time one by one: four generations and all three tools. The question asks for the parallel version."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Parallel time = two generations + the slowest tool."
+          }
+        },
+        "alternatives": [],
+        "unit": "s"
+      }
+    }
+  ]
+}

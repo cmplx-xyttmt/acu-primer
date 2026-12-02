@@ -1,0 +1,436 @@
+{
+  "id": "cmu-agents-01-slides",
+  "title": "What is an agent? A model in a loop",
+  "source": {
+    "book": "CMU 11-768 AI Agents, Fall 2026, lecture 1 slides, by Daniel Fried and Graham Neubig: https://www.cmu-agents.com/slides/lecture-01-agents.pdf (recording: https://www.youtube.com/watch?v=UwfjzyLnvMg). This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Slides 9-31"
+  },
+  "outcomes": [
+    "Sort the parts of an agent's setup into environment, observations, actions and reward.",
+    "Explain why a tool call is just more predicted text, and what the harness does with it.",
+    "Trace one turn of the loop: model, call, run, result, back to the model.",
+    "Tell a harness fix from a training fix for a given agent capability.",
+    "Name the parts of an agent system around the model and what each one is for."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "Perceive and act",
+      "reading": "The lecture starts from an old definition (Russell and Norvig's): an agent is anything that perceives its environment and acts on it.\n\nFor a language model agent, each part has a concrete meaning. The **environment** is a repository, a website, an app or a workflow. **Observations** are what the agent gets to read: messages, file contents, web pages, screenshots, the output of a tool. **Actions** are what it does: a reply, a file edit, a shell command, an API call, a click. The **reward** is how a run is scored: tests passing at the end, an LLM judge's rubric, a user's thumbs up.\n\nThe same thing can land in different places depending on who sees it. Test output that the agent reads in the middle of a run is an observation. The hidden tests that decide whether the task succeeded are the reward.",
+      "check": {
+        "id": "c1",
+        "type": "sort",
+        "prompt": "Put each item where it belongs in the agent setup.",
+        "categories": [
+          {
+            "id": "obs",
+            "label": "Observation"
+          },
+          {
+            "id": "act",
+            "label": "Action"
+          },
+          {
+            "id": "rew",
+            "label": "Reward"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "text": "The text of test.py, returned by read_file",
+            "category": "obs"
+          },
+          {
+            "id": "i2",
+            "text": "A shell command the agent runs",
+            "category": "act"
+          },
+          {
+            "id": "i3",
+            "text": "The pytest output the agent reads after running the tests itself",
+            "category": "obs"
+          },
+          {
+            "id": "i4",
+            "text": "The hidden tests a grader runs after the agent stops",
+            "category": "rew"
+          },
+          {
+            "id": "i5",
+            "text": "Clicking the Submit button on a web form",
+            "category": "act"
+          },
+          {
+            "id": "i6",
+            "text": "A user's thumbs up on the final answer",
+            "category": "rew"
+          }
+        ],
+        "explanation": "Observations are what the agent reads during the run, actions are what it does, and the reward scores the run from outside. Test output the agent reads is an observation; the grader's hidden tests are the reward.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "itemId": "i3",
+              "categoryId": "rew"
+            },
+            "misconception": {
+              "text": "Treats any test result as the reward, even one the agent reads mid-run.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Ask who sees it and when. The agent ran pytest and reads the output to decide its next step, so it's an observation. The reward is the score from outside, like the grader's hidden tests after the agent stops."
+              }
+            }
+          },
+          {
+            "match": {
+              "itemId": "i4",
+              "categoryId": "obs"
+            },
+            "misconception": {
+              "text": "Thinks the agent sees the grader's tests.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The hidden tests run after the agent has stopped, and the agent never reads them. They score the run, so they're the reward."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Sort by who uses it: the agent reads observations, the agent produces actions, and the reward is the score someone outside gives the whole run."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "A tool call is more text",
+      "reading": "A language model does one thing: given the text so far, it predicts the next token. Tool use doesn't change that.\n\nA tool is described to the model as a **name**, a **description** and a **JSON Schema** for its arguments (for example `read_file` with one string argument, `path`). The chat template renders this description as text inside the prompt, between markers like `<tools>` and `</tools>`.\n\nWhen the model \"calls\" the tool, it predicts a few more tokens: something like `<tool_call>` followed by the name and the arguments as JSON. That's all it does. The **harness** (the program around the model) reads those tokens, checks them, runs the tool, and adds the result back to the conversation as new text the model reads next.",
+      "check": {
+        "id": "c2",
+        "type": "select",
+        "prompt": "The model \"calls\" `read_file` with path `test.py`. What has the model itself done?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Produced text naming the tool and its arguments"
+          },
+          {
+            "id": "b",
+            "text": "Opened test.py and read it"
+          },
+          {
+            "id": "c",
+            "text": "Sent a request to a file server"
+          },
+          {
+            "id": "d",
+            "text": "Switched into a mode where it stops predicting tokens"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The model only predicts tokens. The call is text in an agreed format; the harness parses it, runs the tool and feeds the file's contents back as more text.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks the model runs the tool itself.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The model can't touch files. It writes out which tool it wants and with what arguments, and the harness does the reading. The file's contents then come back to the model as new text in its context."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks tool calling is a separate mechanism from next-token prediction.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "There's no special mode. The call is predicted token by token like any other text; the chat template just gives it a recognisable shape (like `<tool_call>...</tool_call>`) so the harness can find it."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Separate the two programs: the model writes text, the harness acts on it. Which of these options is something a text predictor can do on its own?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "The loop",
+      "reading": "An agent is a model in a loop. Each turn goes like this:\n\n1. The harness builds the context: the task plus everything so far.\n2. The model reads it and writes some reasoning and a tool call (or a final answer).\n3. The harness runs the call.\n4. The result is appended to the history, and the loop goes back to step 1.\n\nThe model has no memory between calls. Every call starts from the full context the harness sends. So the second call \"knows\" about the first only because the harness put the model's last message and the tool's result into the history.\n\nThe lecture shows this in **mini-swe-agent**: `run()` adds a system message and the task, then repeats `step()`. A step queries the model, appends its message, runs the actions, and appends what they returned.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "Why does the model's second call in a run know what the first call's tool returned?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The harness appended the tool's result to the history it sends"
+          },
+          {
+            "id": "b",
+            "text": "The model remembers its previous calls"
+          },
+          {
+            "id": "c",
+            "text": "The tool sends its result straight to the model's weights"
+          },
+          {
+            "id": "d",
+            "text": "It doesn't; each call only sees the original task"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Each model call is independent. The history the harness sends is the only link between steps, and it grows by the model's message and the tool result every turn.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks the model keeps state between calls.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Nothing persists inside the model from one call to the next. The harness keeps a list of messages and sends the whole list each time. Remove a message from that list and the model has never seen it."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Forgets that the history grows.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "If each call saw only the task, the agent could never act on what it found. After every step the harness appends the model's message and the observation, so the next call sees them."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Think about where the state lives. The model is called fresh each time, so whatever it knows about earlier steps must be in the text it's sent."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "Six capabilities, two levers",
+      "reading": "The course lists six things a good agent needs: accurate tool calling, coherence over long context, customizability, complex task management, understanding its environment, and safety.\n\nEach one can be improved in two ways. **LLM training** changes the model's weights (pretraining, supervised fine-tuning on example traces, reinforcement learning), so the behaviour becomes part of the model. **Harness engineering** changes the system around the model: prompts, tools, memory, control flow, validation, sandboxes.\n\nFor accurate tool calling, the training route is fine-tuning on tool-call traces; the harness route is **grammar-constrained decoding**, which blocks any token that would break the call's format while the model writes it. That happens at inference time. The model's weights don't change.",
+      "check": {
+        "id": "c4",
+        "type": "sort",
+        "prompt": "Is each fix harness engineering or LLM training?",
+        "categories": [
+          {
+            "id": "h",
+            "label": "Harness engineering"
+          },
+          {
+            "id": "t",
+            "label": "LLM training"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "text": "Grammar-constrained decoding of tool calls",
+            "category": "h"
+          },
+          {
+            "id": "i2",
+            "text": "Fine-tuning on traces of correct tool calls",
+            "category": "t"
+          },
+          {
+            "id": "i3",
+            "text": "Summarising old history when the context fills up",
+            "category": "h"
+          },
+          {
+            "id": "i4",
+            "text": "Reinforcement learning on long, multi-step tasks",
+            "category": "t"
+          },
+          {
+            "id": "i5",
+            "text": "Running tools in a sandbox with no access to credentials",
+            "category": "h"
+          },
+          {
+            "id": "i6",
+            "text": "Training on very long documents",
+            "category": "t"
+          }
+        ],
+        "explanation": "Training changes the weights; harness engineering changes what surrounds the model at run time. Constrained decoding, compaction and sandboxes all leave the weights alone.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "itemId": "i1",
+              "categoryId": "t"
+            },
+            "misconception": {
+              "text": "Thinks constrained decoding trains the model.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Constrained decoding masks tokens while the model generates, at inference time. Switch it off and the same model behaves as before, so its weights never changed. That makes it a harness fix."
+              }
+            }
+          },
+          {
+            "match": {
+              "itemId": "i3",
+              "categoryId": "t"
+            },
+            "misconception": {
+              "text": "Confuses learning to handle long context with managing it.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Summarising old history is something the harness does to the messages before sending them. The model is unchanged. Training for long context would be a fix inside the model."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Ask one question per item: after the fix, are the model's weights different? If yes, it's training. If the change lives in the code around the model, it's the harness."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "Agents are systems",
+      "reading": "The lecture's last idea: an agent is a system, not just a model. Around the model sit five other parts.\n\nThe **harness** manages state, tools, memory and control flow, checks actions and enforces permissions (Claude Code, Codex, OpenHands are harnesses). The **sandbox** isolates where code and tools run and limits compute, network and file access (Docker, Modal). **Inference** serves the model's generations efficiently (vLLM, SGLang). **Training systems** collect rollouts and update the model. **Monitoring** captures traces, quality, cost and failures so you can compare runs.\n\nA rule written in the prompt is a request to the model. A sandbox is a wall: the action fails no matter what the model writes.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "Your agent runs shell commands. Which part should make it impossible to delete files outside the project folder?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The sandbox"
+          },
+          {
+            "id": "b",
+            "text": "A line in the system prompt saying never to do it"
+          },
+          {
+            "id": "c",
+            "text": "The monitoring dashboard"
+          },
+          {
+            "id": "d",
+            "text": "The inference server"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Only the sandbox enforces it: the command runs somewhere that can't reach those files. A prompt asks the model nicely, and monitoring sees the damage after it happens.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Relies on the model obeying an instruction.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "A prompt only changes what the model is likely to write. A confused or manipulated model can still write `rm -rf ../`. To make it impossible, the command has to run where those files aren't reachable, which is the sandbox's job."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Confuses seeing a problem with preventing it.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Monitoring records what happened so you can find failures and compare runs. By the time a trace shows the deletion, the files are gone. Prevention has to happen where the command runs."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "\"Impossible\" means it must hold even if the model writes the bad command. Which part controls what a command can reach?"
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

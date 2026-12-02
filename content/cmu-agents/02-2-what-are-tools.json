@@ -1,0 +1,360 @@
+{
+  "id": "cmu-agents-02-what-are-tools",
+  "title": "What are tools anyway?",
+  "source": {
+    "book": "What Are Tools Anyway? A Survey from the Language Model Perspective, by Wang, Cheng, Zhu, Fried and Neubig (COLM 2024): https://arxiv.org/abs/2403.15452. A reading for lecture 2 of CMU 11-768. This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Sections 2, 4, 5 and 7"
+  },
+  "outcomes": [
+    "Apply the survey's definition to decide whether something is a tool.",
+    "Sort tools into perception, action and computation, including tools that are more than one.",
+    "Say where the survey draws the line between a tool-using model and an agent.",
+    "Explain why tools haven't helped much on tasks like summarisation.",
+    "Ask whether a tool's gain is worth its cost."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "A definition",
+      "reading": "Papers use the word \"tool\" loosely, so this survey (by two of the course's instructors, among others) pins it down:\n\n\"An LM-used tool is a function interface to a computer program that runs externally to the LM, where the LM generates the function calls and input arguments in order to use the tool.\"\n\nTwo parts are easy to skip. The program is **external** to the model. And the **model generates the call and its arguments**. A step that the harness always runs before the model sees the question (say, retrieving documents automatically) doesn't fit, because the model never asked for it. The program behind the interface can be anything, even another neural network, as long as it's called through a function interface.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "Which of these is a tool under the survey's definition?",
+        "options": [
+          {
+            "id": "a",
+            "text": "A calculator API the model calls with an expression it wrote"
+          },
+          {
+            "id": "b",
+            "text": "A retrieval step the harness always runs before the model sees the question"
+          },
+          {
+            "id": "c",
+            "text": "The model's own chain-of-thought reasoning"
+          },
+          {
+            "id": "d",
+            "text": "The model's weights"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The calculator is an external program, and the model writes the call and its arguments. That's the whole definition.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Counts any external program as a tool.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "It's external, but the definition also needs the model to generate the call. A step the harness runs automatically, whatever the model wants, isn't the model using a tool."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Treats reasoning as a tool.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Reasoning happens inside the model's own text; no external program runs. In ReAct terms it's a thought, not a tool call."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Check both parts: is the program external, and did the model write the call?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "Perception, action, computation",
+      "reading": "The survey sorts what tools do into three kinds:\n\n- **Perception** tools bring in information from the environment, like a `get_time()` call (the time isn't in the model's training data).\n- **Action** tools change the environment, like posting to a website or turning a robot.\n- **Computation** tools work things out without perceiving or changing anything: a calculator, a translator.\n\nMany tools are more than one. A search engine computes (it ranks documents by similarity) and perceives (it fetches pages from the web). SQL can compute (`SELECT SQRT(16)`), perceive (`SELECT name FROM data`), act (`INSERT INTO ...`) or do all three in one query.",
+      "check": {
+        "id": "c2",
+        "type": "sort",
+        "prompt": "Sort each tool call by its main kind.",
+        "categories": [
+          {
+            "id": "p",
+            "label": "Perception"
+          },
+          {
+            "id": "a",
+            "label": "Action"
+          },
+          {
+            "id": "c",
+            "label": "Computation"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "text": "get_time()",
+            "category": "p"
+          },
+          {
+            "id": "i2",
+            "text": "make_post(website, text)",
+            "category": "a"
+          },
+          {
+            "id": "i3",
+            "text": "calculator(\"27 + 4 * 2\")",
+            "category": "c"
+          },
+          {
+            "id": "i4",
+            "text": "SELECT name FROM customers",
+            "category": "p"
+          },
+          {
+            "id": "i5",
+            "text": "INSERT INTO orders VALUES (...)",
+            "category": "a"
+          },
+          {
+            "id": "i6",
+            "text": "translate(\"tortuga\")",
+            "category": "c"
+          }
+        ],
+        "explanation": "Perception reads the world, action changes it, computation works something out from its input alone. The same tool (SQL here) can be any of the three depending on the call.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "itemId": "i4",
+              "categoryId": "c"
+            },
+            "misconception": {
+              "text": "Treats every SQL query as computation.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "This query reads stored data from the environment and changes nothing, so it's perception. SQL can be computation too (SELECT SQRT(16)), but it depends on the call."
+              }
+            }
+          },
+          {
+            "match": {
+              "itemId": "i6",
+              "categoryId": "p"
+            },
+            "misconception": {
+              "text": "Thinks a translator fetches information.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "A translator takes its input and transforms it, without reading or changing anything outside. The survey files it under computation, like the calculator."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "For each call, ask: does it read the world, change the world, or only transform its input?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "Tools and agents",
+      "reading": "The survey connects tools to the definition of an agent from lecture 1 (perceive the environment, act on it).\n\nBy that definition, an agent is a program that uses **perception** tools to perceive its situation or **action** tools to act on it. A model that only uses **computation** tools (a calculator, a translator) never perceives or changes its environment, so the survey argues it isn't really an agent.\n\nSo \"uses tools\" and \"is an agent\" are different claims. Toolformer with only a calculator uses a tool but isn't an agent by this definition.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "A model uses only a calculator and a translator. By the survey's argument, is it an agent?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Arguably not; it never perceives or acts on its environment"
+          },
+          {
+            "id": "b",
+            "text": "Yes; any model that uses tools is an agent"
+          },
+          {
+            "id": "c",
+            "text": "Yes, because the calculator is external"
+          },
+          {
+            "id": "d",
+            "text": "Only if the calculator is a neural network"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Both tools are computation tools. Without perception or action tools, the model isn't perceiving or changing an environment, which is what the agent definition needs.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Equates tool use with agency.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The survey keeps them apart. Agents perceive and act; computation tools do neither. Calling a calculator makes a model tool-using, not an agent."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Go back to the three kinds. Which kinds does an agent need?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "Where tools don't help",
+      "reading": "Tools have done little for tasks like machine translation, summarisation and sentiment analysis. Why?\n\nThese tasks are hard to do without machine learning: there's no calculator or SQL query for \"summarise this\". So the tool would have to be another neural language model. That model would be built much like the main one, and often smaller or trained on less, so it brings little the main model can't already do.\n\nCompare maths or database lookups, where a symbolic program is exact and the model alone isn't. Tools help most where an external program is clearly better than the model at the job.",
+      "check": {
+        "id": "c4",
+        "type": "select",
+        "prompt": "Why have tools helped little with summarisation, according to the survey?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The tool would be another language model with little advantage over the main one"
+          },
+          {
+            "id": "b",
+            "text": "Summaries are too long to pass to a tool"
+          },
+          {
+            "id": "c",
+            "text": "No one has tried"
+          },
+          {
+            "id": "d",
+            "text": "Tools can't take text as input"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Without an exact non-ML method for the task, the tool is just a similar model, often a weaker one. A calculator beats a model at arithmetic; a summariser model doesn't clearly beat a strong general model at summarising.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks tools only take structured input.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Plenty of tools take text: the translator and QA system in Toolformer do. The problem isn't the input type; it's that the tool wouldn't be better than the model."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Ask what program you'd call to summarise, and whether it would beat the model."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "Is the gain worth the cost?",
+      "reading": "Most papers report only how much a tool improves accuracy. The survey adds the other side: **compute**. Learning to use a tool costs training (Toolformer processes a lot of text to build its data), and using it costs time and tokens at run time.\n\nWhen the authors put gains next to costs, some methods turned out much more efficient than others, and tasks that span many domains gained the most. Among methods that make their own tools on the same maths and table datasets, TroVE got similar gains for much less compute.\n\nThe lecture makes the same point from the engineering side: call a tool only when its benefit outweighs latency, cost, failure and risk.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "Two tool methods give the same accuracy gain. Method A used ten times the compute to learn and run. What does the survey suggest?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Prefer B; report cost next to the gain"
+          },
+          {
+            "id": "b",
+            "text": "They're equal, since accuracy is what counts"
+          },
+          {
+            "id": "c",
+            "text": "Prefer A; more compute means a stronger method"
+          },
+          {
+            "id": "d",
+            "text": "Tools aren't worth using at all"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The survey's argument is that gains should be weighed against compute. Same gain, a tenth of the cost: B is the more efficient method.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Judges methods on accuracy alone.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "That's the habit the survey pushes against. Its trade-offs section measures compute next to performance gain, because the same gain can cost very different amounts."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The survey's question is \"is the gain worth the cost?\". Here the gains are equal. What's left to compare?"
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

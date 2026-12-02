@@ -1,0 +1,334 @@
+{
+  "id": "cmu-agents-01-mini-swe-agent",
+  "title": "mini-swe-agent: a coding agent in about 100 lines",
+  "source": {
+    "book": "mini-swe-agent, by the SWE-bench and SWE-agent team (Princeton and Stanford): https://github.com/swe-agent/mini-swe-agent, its README and src/minisweagent/agents/default.py. A reading for lecture 1 of CMU 11-768. This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "README and the agent class (default.py), version 2"
+  },
+  "outcomes": [
+    "Explain how mini works with bash as its only tool.",
+    "Say why its trajectory and the model's input are the same thing.",
+    "Predict what happens to shell state between steps.",
+    "List the ways a run ends, and count format errors the way the loop does."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "Bash is the only tool",
+      "reading": "mini-swe-agent comes from the team behind SWE-bench (the benchmark of real GitHub issues) and SWE-agent. Their question: what if the agent were 100 times simpler and still worked nearly as well? The agent class is about 100 lines of Python, and it scores above 74% on SWE-bench Verified.\n\nThe most surprising choice: it has **no tools except bash**, and it doesn't even use the model's tool-calling interface. The model writes a shell command in its reply, and mini runs it. Want to edit a file? The model writes a `sed` command or a here-document. Want to open a pull request? The model works out the commands.\n\nThat also means it runs with any model, and a sandbox needs nothing installed but a shell.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "How does a mini-swe-agent run edit a file?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The model writes a shell command, like sed or cat with a here-document"
+          },
+          {
+            "id": "b",
+            "text": "It calls a built-in edit_file tool"
+          },
+          {
+            "id": "c",
+            "text": "The harness edits files from a diff the model returns"
+          },
+          {
+            "id": "d",
+            "text": "It can't edit files; it only reads them"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Everything goes through bash. There's no edit tool to define, validate or maintain; the model uses the shell's own commands.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Assumes coding agents need a file-editing tool.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "SWE-agent had custom tools like that. mini dropped them all: the README says it has no tools other than bash. Edits are shell commands the model writes."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The README says mini has exactly one tool. Which one?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "A linear history",
+      "reading": "Every step appends to one list of messages, and that list is exactly what the model is sent next time. Nothing is hidden, summarised or rearranged.\n\nSo the **trajectory** (the saved record of a run) and the model's input are the same thing. If you want to know why the model did something at step 12, you read the messages up to step 12. That's what the model saw.\n\nThe README calls this great for debugging, and for fine-tuning: a saved run is already in the shape of training data.",
+      "check": {
+        "id": "c2",
+        "type": "select",
+        "prompt": "How does mini's saved trajectory compare with what the model saw at its last step?",
+        "options": [
+          {
+            "id": "a",
+            "text": "They're the same list of messages"
+          },
+          {
+            "id": "b",
+            "text": "The trajectory has extra detail the model never saw"
+          },
+          {
+            "id": "c",
+            "text": "The model saw a summary; the trajectory has the full text"
+          },
+          {
+            "id": "d",
+            "text": "The model saw only the last few messages"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Because history is purely appended and sent whole, the trajectory is the model's input. That's why it's easy to debug.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Assumes the harness compresses history.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Many harnesses do compact old history (lecture 1's long-context capability). mini deliberately doesn't: each step appends, and the whole list goes to the model."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "\"Completely linear\" means each step only does one thing to the list. What is it?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "Every command is a fresh process",
+      "reading": "mini runs each action with `subprocess.run`. Each command is **independent**: there's no shell session that stays open between steps.\n\nThat has a consequence that's easy to miss. Shell state doesn't carry over. A `cd` in one step, an `export` of a variable, an activated virtual environment: all gone at the next step. The model has to write commands that stand alone, for example `cd src && ls`.\n\nWhy accept that? Stability, and sandboxing becomes trivial. To run inside Docker, swap `subprocess.run` for `docker exec`. The README calls it a big deal.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "Step 4 runs `cd src`. Step 5 runs `ls`. What does step 5 list?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The original working directory, because each command starts fresh"
+          },
+          {
+            "id": "b",
+            "text": "The contents of src"
+          },
+          {
+            "id": "c",
+            "text": "Nothing; ls fails after a cd"
+          },
+          {
+            "id": "d",
+            "text": "Both directories"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Each command runs in a new process starting from the configured directory. The cd ended with step 4's process. To list src, the model has to write `cd src && ls` in one command.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Assumes a persistent shell session, like a terminal.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "In your terminal the shell stays open, so cd sticks. mini starts a brand-new process for every command, and a process's working directory dies with it."
+              },
+              "simplerQuestion": {
+                "enabled": true,
+                "check": {
+                  "type": "select",
+                  "prompt": "A program changes its own working directory and exits. Does the next program you start begin in that directory?",
+                  "options": [
+                    {
+                      "id": "a",
+                      "text": "No"
+                    },
+                    {
+                      "id": "b",
+                      "text": "Yes"
+                    }
+                  ],
+                  "answer": "a",
+                  "explanation": "Each process has its own working directory; a child can't change it for the next one."
+                }
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Ask what lives longer than one command in mini. Is there a shell that stays open?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "How a run ends",
+      "reading": "The loop in `run()` repeats `step()` until the last message has the role `exit`. Several things produce one:\n\n- **Submitted:** the normal ending. The model runs a command whose output starts with the line `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`. The environment sees it and ends the run; the rest of the output is the submission.\n- **Limits:** a step limit, a cost limit (the default is \\$3) or a wall-clock limit.\n- **Too many format errors in a row** (next module).\n- An unexpected exception.\n\nThere's no special finish tool. Even submitting is a bash command.",
+      "check": {
+        "id": "c4",
+        "type": "select",
+        "prompt": "How does the model tell mini it has finished?",
+        "options": [
+          {
+            "id": "a",
+            "text": "It runs a command whose output starts with the special line, e.g. echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"
+          },
+          {
+            "id": "b",
+            "text": "It calls a finish tool"
+          },
+          {
+            "id": "c",
+            "text": "It replies without any command"
+          },
+          {
+            "id": "d",
+            "text": "It writes \"I'm done\" in its reply"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The environment checks each command's output; if the first line is that marker and the command succeeded, it ends the run with the rest of the output as the submission.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Expects a finish action like ReAct's finish[answer].",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "ReAct and many harnesses have one. mini keeps bash as its only tool, so finishing is a command too: the marker line in a command's output."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Thinks a reply with no command ends the run.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "A reply with no command can't be turned into an action, so it counts as a format error and the model is asked again. It doesn't end the run unless it happens three times in a row."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Remember mini's one rule: everything the model does is a bash command. So how would it submit?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "Format errors",
+      "reading": "If the model's reply can't be turned into an action (no command, or two when one is expected), mini raises a **format error**. The error message goes back into the history, so the model sees what went wrong and tries again.\n\nThe default limit is **3 consecutive** format errors. The counter goes up by one on each error and **resets to 0 on any clean step**. Reach 3 and the run exits with `RepeatedFormatError`.\n\nThis is the same problem assignment 1 asks you to handle: a model that sometimes produces a malformed call. The harness can't crash on it; it has to report the error back and keep going, up to a limit.",
+      "check": {
+        "id": "c5",
+        "type": "number",
+        "prompt": "A run has format errors at steps 2 and 3, a clean step 4, then format errors at steps 5 and 6. What is the consecutive-error count after step 6?",
+        "answer": 2,
+        "tolerance": 0,
+        "explanation": "The clean step 4 reset the counter to 0. Steps 5 and 6 bring it to 2, still under the limit of 3, so the run continues.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "min": 4,
+              "max": 4
+            },
+            "misconception": {
+              "text": "Counts every format error, not consecutive ones.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The counter resets on any clean step. There were 4 errors in total, but step 4 was clean, so only steps 5 and 6 count now."
+              }
+            }
+          },
+          {
+            "match": {
+              "min": 3,
+              "max": 3
+            },
+            "misconception": {
+              "text": "Thinks the counter carries the step-3 error past the clean step.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "After step 3 the count was 2. Step 4 was clean, which resets it to 0. Then steps 5 and 6 make it 2."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Walk through the steps and reset the count to 0 whenever a step is clean."
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

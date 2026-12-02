@@ -1,0 +1,265 @@
+{
+  "id": "cmu-agents-02-codeact",
+  "title": "CodeAct: actions written as code",
+  "source": {
+    "book": "Executable Code Actions Elicit Better LLM Agents (CodeAct), by Wang et al. (ICML 2024): https://arxiv.org/abs/2402.01030. A reading for lecture 2 of CMU 11-768. This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Sections 1-2 and Tables 2-3"
+  },
+  "outcomes": [
+    "Explain what changes when actions are Python code instead of JSON or text.",
+    "Count actions for a task that needs a loop, in both styles.",
+    "Say where CodeAct wins and where it doesn't, with the numbers.",
+    "Name the safeguards code actions need."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "The idea",
+      "reading": "Most agents act by writing one tool call at a time, as JSON or text in a fixed format. CodeAct instead has the model write **Python code**, which an interpreter runs. The tools are Python functions the code can call.\n\nThe output (or the error message) comes back as the observation, and the model writes its next piece of code. So the agent can see an error and fix its code on the next turn.\n\nThe paper names four advantages: code runs directly in an interpreter; it can use any existing Python package; models have seen huge amounts of code in pretraining; and code has **control and data flow** (variables, loops, ifs) built in.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "In CodeAct, what does the model write as its action?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Python code that an interpreter runs"
+          },
+          {
+            "id": "b",
+            "text": "One JSON tool call per turn"
+          },
+          {
+            "id": "c",
+            "text": "A plan in plain English that the harness translates"
+          },
+          {
+            "id": "d",
+            "text": "A shell command"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Actions are executable Python. Tools become functions the code calls, and the interpreter's output or error is the next observation.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Describes the baseline, not CodeAct.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "One JSON call per turn is what CodeAct is compared against. Its proposal is to replace that with code, so one action can contain several calls, variables and loops."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The paper's name is \"Executable Code Actions\". What does the model write?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "Control and data flow",
+      "reading": "Take a task: look up the price of 5 products, then add them up.\n\nWith JSON or text actions, each action is one tool call. The agent needs a separate action for each product and has to carry the prices along in the conversation.\n\nWith CodeAct, one action can do it all:\n\n`total = sum(get_price(p) for p in products)`\n\nThe loop is **control flow**; passing each result into `sum` and storing it in `total` is **data flow**. The paper's figure shows the same thing: code applies a sequence of tools to every input in one action, where JSON needs an action per input.",
+      "check": {
+        "id": "c2",
+        "type": "number",
+        "prompt": "With one tool call per action (JSON style), how many actions does it take to look up 5 prices? (Count only the lookups.)",
+        "answer": 5,
+        "tolerance": 0,
+        "explanation": "One lookup per action, so 5. In CodeAct the same lookups fit in a single action with a loop.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "min": 1,
+              "max": 1
+            },
+            "misconception": {
+              "text": "Gives the CodeAct count.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "One action is the CodeAct version, where a loop calls get_price five times inside one piece of code. In JSON style each action holds one call, so it takes 5."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "In JSON style, how many tool calls fit in one action?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "Single calls: no clear win",
+      "reading": "This is the part people skip. The first experiment uses API-Bank, where each task needs **one atomic tool call**. That takes away code's advantage, since there's nothing to loop over or pass along.\n\nThere, CodeAct is about as good as the alternatives for most models, not clearly better. For the strongest closed models, JSON was actually ahead: for gpt-4-1106-preview, JSON scored 82.7% correct against 76.7% for code. JSON was consistently weak for open-source models, which suggests the closed models had been fine-tuned specifically on JSON calls.\n\nSo \"code beats JSON\" is true for tasks that need composition, not for every call.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "On API-Bank's single atomic calls, did code beat JSON for gpt-4-1106-preview?",
+        "options": [
+          {
+            "id": "a",
+            "text": "No; JSON scored higher, 82.7% against 76.7%"
+          },
+          {
+            "id": "b",
+            "text": "Yes, by about 20 points"
+          },
+          {
+            "id": "c",
+            "text": "Yes, slightly"
+          },
+          {
+            "id": "d",
+            "text": "They tied"
+          }
+        ],
+        "answer": "a",
+        "explanation": "With no composition to exploit, JSON held its own and won for the top closed models. The 20-point gain comes from the multi-tool benchmark.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Carries the headline number over to the wrong experiment.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The \"up to 20%\" gain is on M3ToolEval, the benchmark of multi-step, multi-tool tasks. On API-Bank's single calls, JSON was ahead for gpt-4-1106-preview: 82.7% against 76.7%."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Which experiment are we in: single atomic calls, or tasks that combine many tools?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "Composition: where code wins",
+      "reading": "To test tasks that need several tools in several turns, the authors built **M3ToolEval**: 82 tasks across web browsing, finance, travel planning, science and information processing, each with its own tools and no examples in the prompt.\n\nHere code pulls ahead. For gpt-4-1106-preview: CodeAct succeeded on **74.4%** of tasks, JSON on 52.4%, text on 53.7%. It also needed fewer turns: 5.5 on average against 7.6 and 7.7.\n\nThe abstract's \"up to 20% higher success rate\" is measured against the **best** other format, which is text here, not JSON.",
+      "check": {
+        "id": "c4",
+        "type": "number",
+        "prompt": "For gpt-4-1106-preview on M3ToolEval, how many percentage points ahead of the best non-code format is CodeAct?",
+        "answer": 20.7,
+        "tolerance": 0.05,
+        "explanation": "The best non-code format is text at 53.7%. $74.4 - 53.7 = 20.7$ points, the paper's \"20.7% absolute\" improvement.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "min": 21.95,
+              "max": 22.05
+            },
+            "misconception": {
+              "text": "Compares with JSON instead of the best other format.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "$74.4 - 52.4 = 22.0$ is the gap to JSON. But text did better than JSON here (53.7%), so the best non-code format is text: $74.4 - 53.7$."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "First find the best of JSON (52.4) and text (53.7), then subtract it from 74.4."
+          }
+        },
+        "alternatives": [],
+        "unit": "points"
+      }
+    },
+    {
+      "id": "m5",
+      "title": "The price of power",
+      "reading": "Code can do almost anything: loops, libraries, files, network, processes. That's the point, and it's also the risk.\n\nThe lecture calls code a **high-power tool**. It's expressive, but harder to constrain than a narrow typed function: you can't validate arbitrary code the way you validate `{\"city\": \"Pittsburgh\"}` against a schema. And it has a higher impact if it goes wrong.\n\nSo code actions need protection outside the model: a **sandbox**, resource limits, permissions, and audit logs. The paper's own agent (CodeActAgent, fine-tuned on 7k CodeAct interactions) runs its code in an interpreter and fixes its own errors from the tracebacks, which only works safely if the interpreter is isolated.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "Why can't a JSON Schema make code actions safe the way it does for a typed tool call?",
+        "options": [
+          {
+            "id": "a",
+            "text": "A schema checks the shape of arguments; it can't say what arbitrary code will do"
+          },
+          {
+            "id": "b",
+            "text": "JSON Schema doesn't support strings"
+          },
+          {
+            "id": "c",
+            "text": "Code actions are always safe"
+          },
+          {
+            "id": "d",
+            "text": "Python can't be validated at all, so code agents can't be used"
+          }
+        ],
+        "answer": "a",
+        "explanation": "A schema can say city must be a string. It can't tell whether a block of Python deletes files or sends data out. That's why code actions need sandboxing, limits, permissions and logs.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Concludes code agents are unusable.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "They're widely used. The lecture's answer is to contain them, not avoid them: run the code in a sandbox with resource limits and permissions, and log what it does."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "What does a schema check, and is that enough to know what a piece of code does?"
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

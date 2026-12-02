@@ -1,0 +1,326 @@
+{
+  "id": "cmu-agents-02-xgrammar",
+  "title": "XGrammar: fast constrained decoding",
+  "source": {
+    "book": "XGrammar: Flexible and Efficient Structured Generation Engine for Large Language Models, by Dong et al. (MLSys 2025): https://arxiv.org/abs/2411.15100. A reading for lecture 2 of CMU 11-768. This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Sections 1-3"
+  },
+  "outcomes": [
+    "Explain why a context-free grammar, not a regular expression, is needed for JSON.",
+    "Say why naive grammar checking is slow at every decoding step.",
+    "Tell context-independent tokens from context-dependent ones.",
+    "Describe how XGrammar hides the remaining cost."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "Masks and grammars",
+      "reading": "**Constrained decoding** makes a model's output follow a format. At each step, before sampling, every token that would break the format gets its probability set to zero (it's **masked**). The model can only pick from what's left.\n\nThe format has to be described somehow. A regular expression can describe simple patterns, but not JSON: JSON objects nest inside arrays inside objects, to any depth, and to close them correctly you need to remember how deep you are. A **context-free grammar** (CFG) can describe that. It's checked by a **pushdown automaton**, a state machine with a **stack**: open a brace and push, close it and pop.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "Why does JSON need a context-free grammar rather than a regular expression?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Nesting can go arbitrarily deep, and matching it needs a stack"
+          },
+          {
+            "id": "b",
+            "text": "Regular expressions can't match quotation marks"
+          },
+          {
+            "id": "c",
+            "text": "JSON has too many keywords"
+          },
+          {
+            "id": "d",
+            "text": "Context-free grammars are always faster"
+          }
+        ],
+        "answer": "a",
+        "explanation": "To close every bracket correctly you must remember how many are open and of which kind. A regular expression has no memory for unbounded depth; a pushdown automaton's stack does.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks the choice is about speed.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "It's the reverse: CFGs are more expressive and slower to check, which is the problem XGrammar solves. They're used because regular expressions can't describe nesting of any depth."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Think of `{\"a\": [{\"b\": [1]}]}`. What do you have to keep track of to know which bracket closes next?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "Why the naive way is slow",
+      "reading": "Checking a grammar at every step is expensive for three reasons:\n\n1. **Every token, every step.** To build the mask you must test every token in the vocabulary, which can be 128k tokens (Llama 3.1), at each step of generation.\n2. **The stack is unbounded**, so there are infinitely many possible states. You can't precompute a mask for every one.\n3. **Tokens don't line up with the grammar.** One token can contain several grammar pieces (like `\"F\"}`, which ends a string, a value and an object), or stop halfway through one. So you can't treat a token boundary as a grammar boundary.\n\nXGrammar works on bytes, which handles the third problem, and attacks the first two with a cache.",
+      "check": {
+        "id": "c2",
+        "type": "select",
+        "prompt": "True or false: each token the model produces ends exactly where a grammar element ends.",
+        "options": [
+          {
+            "id": "a",
+            "text": "False; one token can span several grammar elements or stop in the middle of one"
+          },
+          {
+            "id": "b",
+            "text": "True; tokenizers split text at grammar boundaries"
+          },
+          {
+            "id": "c",
+            "text": "True for JSON, false for other grammars"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Tokenizers were trained on text frequencies, not on any grammar. A token like `\"F\"}` closes a string, a value and an object at once, which is why XGrammar matches bytes inside each token.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Assumes tokens follow the format's structure.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Tokenizers learn common character sequences from data. They know nothing about JSON, so tokens cut across grammar pieces. The lecture's slide makes the same point: token boundaries can't be treated as grammar boundaries."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Thinks JSON is special.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Even for JSON, a single token often ends a string and closes a bracket together. No grammar lines up with the tokenizer."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Tokenizers learn their pieces from text statistics. Do they know about grammars?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "Most tokens can be decided ahead of time",
+      "reading": "XGrammar's main idea: at a given position in the automaton, most tokens can be accepted or rejected **without looking at the stack**. Inside a JSON string, for example, a token of ordinary letters is fine, and a token starting with a backslash followed by an invalid character is never fine, whatever is on the stack.\n\nThese are **context-independent** tokens. Their answers are computed once, before generation, and stored in a cache for each automaton position.\n\nThe rest are **context-dependent**: tokens that run past the end of the current rule (a token that closes the string and keeps going). Whether they're allowed depends on what's below on the stack, so they're checked at run time. In the paper's example they were under 1% of the vocabulary.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "Which tokens does XGrammar have to check against the stack at run time?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Tokens that could run past the end of the current rule"
+          },
+          {
+            "id": "b",
+            "text": "Every token in the vocabulary"
+          },
+          {
+            "id": "c",
+            "text": "Only the most likely token"
+          },
+          {
+            "id": "d",
+            "text": "None; everything is precomputed"
+          }
+        ],
+        "answer": "a",
+        "explanation": "If a token stays inside the current rule, the local position decides it, and the answer is cached. Only tokens that cross into whatever comes after the rule need the stack.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks the cache covers everything.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The cache covers context-independent tokens, the large majority. The context-dependent ones depend on the stack, which can be anything, so they're checked live. They're few (under 1% in the paper's example), which is why it's fast."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "A token that ends the current rule continues into... what? Where is that information kept?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "Hiding the rest",
+      "reading": "Two more tricks make the remaining work cheap.\n\nA **persistent stack** shares structure between versions, so the automaton can branch (when the grammar allows several paths) and roll back without copying everything.\n\nAnd the mask work is **overlapped with the GPU**. While the GPU runs the model's forward pass for the next token, the CPU computes the grammar mask. When the logits arrive, the mask is ready.\n\nResult: up to 100 times faster than earlier constrained decoding libraries, under 40 microseconds per token for JSON Schema, and close to zero extra time end to end.",
+      "check": {
+        "id": "c4",
+        "type": "select",
+        "prompt": "When does XGrammar compute the token mask?",
+        "options": [
+          {
+            "id": "a",
+            "text": "On the CPU, at the same time as the GPU computes the model's next-token scores"
+          },
+          {
+            "id": "b",
+            "text": "On the GPU, after the scores are ready"
+          },
+          {
+            "id": "c",
+            "text": "Once, before generation starts, for the whole output"
+          },
+          {
+            "id": "d",
+            "text": "After sampling, to check the token"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The two jobs run in parallel, so the mask is waiting when the logits arrive. That's how the overhead nearly disappears.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Confuses the precomputed cache with the full mask.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Only the context-independent part is prepared ahead of time, per automaton position. The full mask depends on the current stack, so it's assembled at every step, overlapped with the GPU work."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The paper co-designs the grammar engine with the inference engine. What does each piece of hardware do while the other is busy?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "What it doesn't guarantee",
+      "reading": "XGrammar guarantees that every output parses: valid JSON, matching the schema, following the grammar. It's the harness fix for lecture 1's first capability, accurate tool calling.\n\nIt doesn't make the content right. Lecture 2 says it plainly: constraints ensure **form**, not truth, permissions, tool choice or task success. A grammar-constrained model can still call the wrong tool with a well-formed, wrong argument.\n\nSo you still need evaluation (did it pick the right tool, with the right values, and finish the task?) on top of constraints.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "With XGrammar enforcing your tool-call schema, what can you stop checking?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Whether the call parses and matches the schema"
+          },
+          {
+            "id": "b",
+            "text": "Whether the model picked the right tool"
+          },
+          {
+            "id": "c",
+            "text": "Whether the arguments are correct"
+          },
+          {
+            "id": "d",
+            "text": "Whether the task succeeded"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Parsing and schema validity are guaranteed. Tool choice, correct values and task success are about meaning, so they still need checks and evaluation.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Thinks a schema-valid argument is a correct argument.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The grammar knows a city must be a string. It can't know which city the user meant. Correct values are a question for evaluation, not for the grammar."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks constraints guide tool choice.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The grammar allows any of the defined tools, as long as the call is well formed. Choosing the right one is the model's decision."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Constraints ensure form. Which option is about form?"
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

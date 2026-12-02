@@ -1,0 +1,363 @@
+{
+  "id": "cmu-agents-01-react",
+  "title": "ReAct: thinking out loud between actions",
+  "source": {
+    "book": "ReAct: Synergizing Reasoning and Acting in Language Models, by Yao et al. (ICLR 2023): https://arxiv.org/abs/2210.03629. A reading for lecture 1 of CMU 11-768. This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Sections 2-4"
+  },
+  "outcomes": [
+    "Explain what a thought is in ReAct and why it gets no observation back.",
+    "Read the HotpotQA and FEVER results without overstating them.",
+    "Tell which failures belong mostly to chain-of-thought and which to ReAct.",
+    "Say when the combined methods switch from one approach to the other."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "Thoughts are actions too",
+      "reading": "An agent sees an observation, takes an action, sees the next observation, and so on. ReAct adds one thing: the model may also write a **thought**, free text in language, at any step.\n\nFormally the action space grows from $A$ (the real actions) to $A \\cup L$, where $L$ is language. A thought is an action that **doesn't touch the environment**, so nothing comes back from it. Its only effect is on the context: it's now there for the next step to read.\n\nThoughts do useful work: breaking a goal into steps, pulling the important part out of an observation, tracking progress, noticing that a plan failed and changing it.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "In ReAct, what does the environment return after the model writes a thought?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Nothing; the thought only adds to the context"
+          },
+          {
+            "id": "b",
+            "text": "An observation, like after any action"
+          },
+          {
+            "id": "c",
+            "text": "A score for how good the thought was"
+          },
+          {
+            "id": "d",
+            "text": "The next question to answer"
+          }
+        ],
+        "answer": "a",
+        "explanation": "A thought changes nothing outside the model, so there's no observation. It helps only because later steps can read it.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Treats thoughts like environment actions.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Real actions such as search[...] go to the environment and come back with an observation. A thought goes nowhere: the paper says it doesn't affect the external environment and so gets no feedback. It stays in the context, and that's its whole effect."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Thinks thoughts are graded.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Nothing scores individual thoughts in ReAct. The model was only prompted with a few examples, and the task is judged by its final answer."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "A thought is written in language and sent... where? Does anything outside the model see it?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "The Wikipedia setup",
+      "reading": "On question answering (HotpotQA) and fact checking (FEVER), the model gets three actions:\n\n- `search[entity]`: the first 5 sentences of that Wikipedia page, or 5 similar page titles if it doesn't exist.\n- `lookup[string]`: the next sentence on the page containing the string, like Ctrl+F.\n- `finish[answer]`: answer and stop.\n\nThe authors made this API weak on purpose. It's much worse than a real retriever. They wanted the model to find things the way a person browses, by reasoning about what to look up next.\n\nThe model was PaLM-540B, prompted with only 6 hand-written example trajectories for HotpotQA and 3 for FEVER. No training.",
+      "check": {
+        "id": "c2",
+        "type": "select",
+        "prompt": "Why is the search API so limited?",
+        "options": [
+          {
+            "id": "a",
+            "text": "To make the model retrieve through explicit reasoning, the way a person browses"
+          },
+          {
+            "id": "b",
+            "text": "Better retrievers didn't exist yet"
+          },
+          {
+            "id": "c",
+            "text": "To keep the cost of each call low"
+          },
+          {
+            "id": "d",
+            "text": "Because PaLM couldn't read long pages"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The paper says the action space was designed to simulate human browsing and force retrieval through reasoning in language. A strong retriever would hide the reasoning they wanted to study.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks the weak API was a technical constraint.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The paper notes the API is much weaker than the lexical and neural retrievers of the time. It was a design choice: with only search, lookup and finish, the model has to think about what to look for next."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The paper explains the choice in one sentence about how humans use Wikipedia. What was the goal: good retrieval, or something else?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "Read the numbers carefully",
+      "reading": "Here are the main prompting results (HotpotQA is exact-match, FEVER is accuracy, both in %):\n\n- Chain of thought (CoT): HotpotQA 29.4, FEVER 56.3\n- Act only (actions, no thoughts): 25.7, 58.9\n- ReAct: 27.4, 60.9\n\nReAct always beats Act, so thinking helps acting. But on HotpotQA, plain chain of thought is **ahead** of ReAct. ReAct only wins on FEVER, where claims can differ by a small detail and fresh evidence matters.\n\nThe paper's headline isn't \"ReAct wins everywhere\". It's that ReAct is more grounded and easier to inspect, and that the best scores came from **combining** it with chain of thought.",
+      "check": {
+        "id": "c3",
+        "type": "select",
+        "prompt": "On HotpotQA with PaLM-540B prompting, which scored higher?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chain of thought (29.4)"
+          },
+          {
+            "id": "b",
+            "text": "ReAct (27.4)"
+          },
+          {
+            "id": "c",
+            "text": "They tied"
+          },
+          {
+            "id": "d",
+            "text": "Act only (25.7)"
+          }
+        ],
+        "answer": "a",
+        "explanation": "CoT is 2 points ahead of ReAct on HotpotQA. ReAct beats CoT on FEVER and beats Act on both.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Assumes the paper's method wins every comparison.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Read the table row by row: CoT 29.4, ReAct 27.4 on HotpotQA. The paper says this openly and explains it in the error analysis: the fixed thought-action-observation structure costs ReAct some flexibility."
+              },
+              "simplerQuestion": {
+                "enabled": true,
+                "check": {
+                  "type": "select",
+                  "prompt": "Which number is bigger?",
+                  "options": [
+                    {
+                      "id": "a",
+                      "text": "29.4"
+                    },
+                    {
+                      "id": "b",
+                      "text": "27.4"
+                    }
+                  ],
+                  "answer": "a"
+                }
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Compare the two HotpotQA numbers directly: 29.4 for CoT, 27.4 for ReAct."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "How each one fails",
+      "reading": "The authors hand-labelled 200 HotpotQA runs to see why each method succeeds or fails.\n\n**Chain of thought** fails mostly by **hallucination**: inventing facts or reasoning steps. It made up 56% of CoT's failures, and 14% of CoT's \"successes\" were right answers built on made-up facts (6% for ReAct).\n\n**ReAct** almost never hallucinates (0% of its failures), because it checks Wikipedia. It fails in two other ways. **Reasoning errors** (47%), including a loop where it keeps repeating the same thought and search. And **search errors** (23%): the search returns nothing useful and the model can't recover.",
+      "check": {
+        "id": "c4",
+        "type": "sort",
+        "prompt": "Which method does each failure mostly belong to?",
+        "categories": [
+          {
+            "id": "cot",
+            "label": "Mostly chain of thought"
+          },
+          {
+            "id": "re",
+            "label": "Mostly ReAct"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "text": "States a fact that isn't true, with confidence",
+            "category": "cot"
+          },
+          {
+            "id": "i2",
+            "text": "Repeats the same thought and search over and over",
+            "category": "re"
+          },
+          {
+            "id": "i3",
+            "text": "Gets an empty search result and can't find another route",
+            "category": "re"
+          },
+          {
+            "id": "i4",
+            "text": "Gives the right answer for a made-up reason",
+            "category": "cot"
+          }
+        ],
+        "explanation": "Without retrieval, chain of thought fills gaps from memory and sometimes invents them. ReAct is grounded by search but tied to its step structure, so it can loop or get stuck when search fails.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "itemId": "i1",
+              "categoryId": "re"
+            },
+            "misconception": {
+              "text": "Thinks the retrieval agent hallucinates more.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "ReAct reads facts from Wikipedia, so its failures were 0% hallucination. Chain of thought has no way to check, and hallucination was 56% of its failures."
+              }
+            }
+          },
+          {
+            "match": {
+              "itemId": "i2",
+              "categoryId": "cot"
+            },
+            "misconception": {
+              "text": "Misses the loop failure specific to ReAct.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The repeating loop is the paper's named ReAct failure: it keeps generating its previous thought and action and can't decide on a new one. CoT has no actions to repeat."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Ask whether the failure needs actions and search to happen. If it does, it's ReAct's; if it's about trusting memory, it's chain of thought's."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "Combining them, and longer tasks",
+      "reading": "Since each method fails differently, the paper switches between them:\n\n- **ReAct → CoT-SC:** if ReAct hasn't answered within a step limit (7 steps on HotpotQA), fall back to self-consistent chain of thought (sample several answers, take the majority). HotpotQA: 35.1.\n- **CoT-SC → ReAct:** if fewer than half the CoT samples agree on an answer, the model's own knowledge looks shaky, so switch to ReAct and look things up. FEVER: 64.6.\n\nOn long decision tasks the thoughts are **sparse**: the model decides when to think. In ALFWorld (a text game of household chores) the best ReAct prompt reached 71% success against 45% for Act.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "In CoT-SC → ReAct, when does the method switch to ReAct?",
+        "options": [
+          {
+            "id": "a",
+            "text": "When fewer than half of the sampled CoT answers agree"
+          },
+          {
+            "id": "b",
+            "text": "When ReAct runs out of steps"
+          },
+          {
+            "id": "c",
+            "text": "Always, after the first CoT sample"
+          },
+          {
+            "id": "d",
+            "text": "When the question mentions a named person"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Low agreement between samples suggests the model's internal knowledge isn't sure, which is exactly when looking things up helps.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Mixes up the two directions.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Running out of steps is the trigger for the other combination, ReAct → CoT-SC. CoT-SC → ReAct starts with chain of thought and switches only when the samples disagree."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The name says the order: CoT-SC runs first. What sign from those samples would say the model doesn't know?"
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

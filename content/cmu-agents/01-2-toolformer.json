@@ -1,0 +1,366 @@
+{
+  "id": "cmu-agents-01-toolformer",
+  "title": "Toolformer: a model that labels its own tool calls",
+  "source": {
+    "book": "Toolformer: Language Models Can Teach Themselves to Use Tools, by Schick et al. (Meta AI, 2023): https://arxiv.org/abs/2302.04761. A reading for lecture 1 of CMU 11-768. This lesson is written in its own words to follow the source; it copies no slides or passages and is not part of the course or endorsed by its authors.",
+    "pages": "Sections 1-2, 4.4 and Limitations"
+  },
+  "outcomes": [
+    "Say what Toolformer starts from and what people have to supply.",
+    "Work out whether a candidate call survives the loss filter.",
+    "Explain when the tool runs while a trained Toolformer generates text.",
+    "Name the limits that follow from how its training data is built."
+  ],
+  "modules": [
+    {
+      "id": "m1",
+      "title": "The idea",
+      "reading": "Language models are strangely bad at things small programs do well: exact arithmetic, looking up a fact, knowing today's date. Toolformer (2023) gives a model five tools (a question-answering system, a calculator, Wikipedia search, a translator and a calendar) and lets it learn **when** to call them.\n\nWhat makes it different from earlier work is the labelling. Before, people wrote many examples of tool use for a specific task. Toolformer needs only **a handful of example calls per tool**, written into a prompt. The model (GPT-J, 6.7B parameters) then annotates ordinary text with calls by itself, a filter keeps the useful ones, and the model is fine-tuned on the result.\n\nA call looks like text inside the text: `[Calculator(400 / 1400) → 0.29]`.",
+      "check": {
+        "id": "c1",
+        "type": "select",
+        "prompt": "What do people have to provide for each tool?",
+        "options": [
+          {
+            "id": "a",
+            "text": "A few example calls written into a prompt"
+          },
+          {
+            "id": "b",
+            "text": "Thousands of labelled examples of good calls"
+          },
+          {
+            "id": "c",
+            "text": "A reward signal for reinforcement learning"
+          },
+          {
+            "id": "d",
+            "text": "Nothing at all"
+          }
+        ],
+        "answer": "a",
+        "explanation": "A short prompt with a few demonstrations per API is all. The model generates candidate calls itself, and a loss-based filter decides which to keep.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Assumes tool use needs large hand-labelled datasets, like earlier work.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "That's what Toolformer avoids. People write a few examples in a prompt; the model proposes calls across a big text corpus, and a filter keeps the useful ones. The labels come from the model and the filter, not from people."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Misses the prompt demonstrations.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Almost nothing, but not nothing: each tool gets a prompt with a few example calls, so the model knows the call format and what the tool is for."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Look for the smallest amount of human work the paper mentions per API."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m2",
+      "title": "Making the training data",
+      "reading": "The data comes from plain text, the same kind used for pretraining. For each tool:\n\n1. **Sample positions.** With the tool's prompt in front, the model scores every position in a passage by how likely it is to start a call there. Positions above a threshold are kept (at most $k$ of them).\n2. **Sample calls.** At each kept position, the model writes up to $m$ candidate calls.\n3. **Run them** and collect each result.\n4. **Filter** (next module), then insert the surviving calls back into the original text.\n\nApart from the inserted calls, the fine-tuning text is exactly the original text. So the model doesn't lose its ordinary language ability; it learns the same text, now with calls in the places where they helped.",
+      "check": {
+        "id": "c2",
+        "type": "select",
+        "prompt": "Where does Toolformer's fine-tuning text come from?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Ordinary text, with the model's own useful calls inserted"
+          },
+          {
+            "id": "b",
+            "text": "A new set of tool-use dialogues written by people"
+          },
+          {
+            "id": "c",
+            "text": "Only the outputs returned by the tools"
+          },
+          {
+            "id": "d",
+            "text": "Transcripts of people using search engines"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The authors start from a subset of CCNet (web text) and insert the calls that passed the filter. Everything else in the text stays the same, which is why language modelling doesn't get worse.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Thinks tool use has to be taught from purpose-written examples.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "No dialogues are written. The base is ordinary web text; the model's own sampled calls are added where they pass the filter. That's the point of the paper: the model labels its own data."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Thinks the model trains on tool outputs alone.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The tool outputs appear inside the calls, but the bulk of the training text is the original passage. Training on outputs alone would teach the model nothing about when to call."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Re-read step 4: the calls are inserted back into what?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m3",
+      "title": "The filter",
+      "reading": "This is the heart of the paper, and the easiest part to misread.\n\nLet $L$ be the model's loss on the tokens that come **after** the call position (lower means the next words are easier to predict). Three versions are compared:\n\n- $L(\\text{no call})$: no call at all.\n- $L(\\text{call, no result})$: the call is written, but its result is left out.\n- $L^{+}$: the call and its result.\n\nThen $L^{-} = \\min(L(\\text{no call}), L(\\text{call, no result}))$, and a call is kept only if $L^{-} - L^{+} \\ge \\tau_f$.\n\nWhy compare with \"call, no result\"? Because sometimes the question inside the call already gives away the next words. The call is only useful if its **result** adds something on top of that.",
+      "check": {
+        "id": "c3",
+        "type": "number",
+        "prompt": "A candidate call has $L(\\text{no call}) = 2.0$, $L(\\text{call, no result}) = 1.8$ and $L^{+} = 1.1$. What is $L^{-} - L^{+}$?",
+        "answer": 0.7,
+        "tolerance": 0.001,
+        "explanation": "$L^{-}$ is the smaller of 2.0 and 1.8, so 1.8. Then $1.8 - 1.1 = 0.7$. With $\\tau_f = 1.0$ this call would be thrown away, even though it beats having no call by 0.9.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "min": 0.85,
+              "max": 0.95
+            },
+            "misconception": {
+              "text": "Compares only with having no call, and ignores the call-without-result case.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "$L^{-}$ is the minimum of two losses, not just the no-call one. Here writing the call alone already lowers the loss to 1.8, so the result only adds $1.8 - 1.1$. That's what the filter measures."
+              }
+            }
+          },
+          {
+            "match": {
+              "min": -1.0,
+              "max": -0.6
+            },
+            "misconception": {
+              "text": "Subtracts in the wrong order.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The filter asks how much the call and result **lower** the loss, so it's $L^{-} - L^{+}$, the baseline minus the loss with the result. A useful call gives a positive number."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Find $L^{-}$ first: it's the smaller of the two losses without a result. Then subtract $L^{+}$."
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m4",
+      "title": "Using the tools after training",
+      "reading": "Once fine-tuned, Toolformer generates text normally until it writes the **→** token. That token means \"here comes the result\". The harness stops decoding, runs the call the model just wrote, pastes in the result and the closing bracket, and lets the model continue.\n\nTwo tweaks were used in the evaluation. The model may start a call whenever the call-start token is among its **10 most likely** next tokens (not only when it's the most likely), which makes it use tools more. And it gets **at most one call per input**, so it can't get stuck calling tools forever.",
+      "check": {
+        "id": "c4",
+        "type": "select",
+        "prompt": "While a trained Toolformer is generating, when does the tool actually run?",
+        "options": [
+          {
+            "id": "a",
+            "text": "When the model writes the → token after a call"
+          },
+          {
+            "id": "b",
+            "text": "Before generation starts, for every tool"
+          },
+          {
+            "id": "c",
+            "text": "After the whole answer is finished"
+          },
+          {
+            "id": "d",
+            "text": "Never; the model learned the answers during training"
+          }
+        ],
+        "answer": "a",
+        "explanation": "Decoding pauses at →, the call the model just wrote is executed, and the result is inserted so the rest of the text can use it.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "d"
+            },
+            "misconception": {
+              "text": "Thinks the model memorised the tools' results during fine-tuning.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Training taught the model where calls help and how to write them. The calculator still has to compute 400 / 1400 at run time; the model only learned to ask for it at the right moment."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Thinks the tool result is attached at the end.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The result goes into the middle of the text, right where the call is, so the words after it can depend on it (\"... 400 (or 29%) passed\"). Running the tool at the end would be too late."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "The call's result has to be available to the words that come after it. So the pause must happen where?"
+          }
+        },
+        "alternatives": []
+      }
+    },
+    {
+      "id": "m5",
+      "title": "What it can't do",
+      "reading": "The results were strong for the size: GPT-J with tools beat the much larger GPT-3 (175B) on several zero-shot tasks, such as fact completion and maths word problems. The ability to use tools only appeared from about **775M parameters**; smaller models did about the same with or without them.\n\nThe paper is honest about its limits:\n\n- **No chains.** It can't feed one tool's output into another tool.\n- **No back-and-forth.** It can't browse search results or refine a query.\n- It's sensitive to the exact wording of the input when deciding whether to call.\n- It's **sample-inefficient**: over a million documents gave only a few thousand useful calculator examples.\n- It ignores what a call costs.",
+      "check": {
+        "id": "c5",
+        "type": "select",
+        "prompt": "Why can't Toolformer use one tool's output as the input to another?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Calls for each tool were sampled separately, so the training text never contains a chain"
+          },
+          {
+            "id": "b",
+            "text": "GPT-J is too small to chain calls"
+          },
+          {
+            "id": "c",
+            "text": "The call format doesn't allow nested brackets"
+          },
+          {
+            "id": "d",
+            "text": "The tools refuse input that came from another tool"
+          }
+        ],
+        "answer": "a",
+        "explanation": "The model learns only from the data it was fine-tuned on. Each tool's calls were sampled and filtered on their own, so no example ever shows a result flowing into a second call.",
+        "wrongAnswers": [
+          {
+            "match": {
+              "optionId": "b"
+            },
+            "misconception": {
+              "text": "Blames model size for a limit that comes from the data.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "Size decides whether a model can use tools at all (from about 775M). Chaining is missing for a different reason: nothing in the training text shows it, because each tool's calls were generated independently."
+              }
+            }
+          },
+          {
+            "match": {
+              "optionId": "c"
+            },
+            "misconception": {
+              "text": "Looks for a format limit.",
+              "source": {
+                "kind": "model"
+              }
+            },
+            "fallback": {
+              "reExplanation": {
+                "enabled": true,
+                "text": "The text format could hold two calls one after the other. The problem is that the training data never had them depend on each other, so the model never learned to."
+              }
+            }
+          }
+        ],
+        "generalFallback": {
+          "reExplanation": {
+            "enabled": true,
+            "text": "Think about what the fine-tuning data looks like. Was any call in it ever built from another call's result?"
+          }
+        },
+        "alternatives": []
+      }
+    }
+  ]
+}

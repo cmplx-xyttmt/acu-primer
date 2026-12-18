@@ -207,7 +207,7 @@ fun DecksScreen(state: UiState, onStart: (String) -> Unit, onRefresh: () -> Unit
 // --- Stats ----------------------------------------------------------------------------------------
 
 @Composable
-fun StatsScreen(state: UiState, onRefresh: () -> Unit, modifier: Modifier) {
+fun StatsScreen(state: UiState, onRefresh: () -> Unit, onNote: () -> Unit, modifier: Modifier) {
     val n = Notes.current
     Column(modifier.fillMaxSize()) {
         TitleBar("Stats", action = if (state.statsLoading) "Loading" else "Refresh", actionEnabled = !state.statsLoading, onAction = onRefresh)
@@ -233,6 +233,12 @@ fun StatsScreen(state: UiState, onRefresh: () -> Unit, modifier: Modifier) {
                     "Known: cards in box 3 or higher. Recall: good or right answers out of all graded answers in the last 14 days, practice included.",
                     n.muted, size = 14,
                 )
+            }
+            // The private note, also opened by the Friday push. Kept quiet on purpose.
+            if (state.email != null) {
+                TextButton(onClick = onNote) {
+                    Text("Note to self", color = n.muted, fontFamily = FontFamily.SansSerif, fontSize = 14.sp)
+                }
             }
         }
     }

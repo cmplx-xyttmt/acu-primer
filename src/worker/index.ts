@@ -2,13 +2,15 @@
 // runs, per the "assets" block in wrangler.jsonc.
 
 import { agentGate, authorGate, userGate } from "./auth.ts";
+import type { FetchKeys } from "./google.ts";
 import { apiErrorMessage } from "./claude.ts";
 import { json } from "./http.ts";
 import { getChapter } from "./routes/chapters.ts";
 import { getSubject, getSubjects } from "./routes/subjects.ts";
 import { postEvents } from "./routes/events.ts";
 import { getCards, getStats, putCards, postReviews } from "./routes/recall.ts";
-import { NUDGE_CRON, SCAN_CRON, nudgeFor, sendNudges, startScan } from "./schedule.ts";
+import { cronWork, nudgeFor, sendNote, sendNudges } from "./schedule.ts";
+import { getPrivatePage } from "./routes/pages.ts";
 import { getAgentPostings, getDive, getDiveProgress, getJob, getJobs, getMe, patchJob, postDevice, postDive, postNotify, putCourse, putGapCards, putScan } from "./routes/jobs.ts";
 import { getBudget, putChapter, postSource, postDraft, postRevise, postEdit, postSubject, putSubject, postChapter, postBook, postContents, deleteThing } from "./routes/drafting.ts";
 import {
@@ -80,6 +82,10 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
     const lines = await sendNudges(env);
     return json({ nudge, lines });
   }],
+  // On demand, for testing: the Friday "Note to self" push, now.
+  ["POST", /^\/api\/agent\/note$/, async ({ env }) => json({ lines: await sendNote(env) })],
+  // Private pages (routes/pages.ts): Google sign-in only, never the passphrase.
+  ["GET", new RegExp(`^/api/private/pages/${id}$`), getPrivatePage],
   ["POST", /^\/api\/devices$/, postDevice],
   ["GET", /^\/api\/me$/, getMe],
   ["GET", /^\/api\/jobs$/, getJobs],
@@ -92,21 +98,27 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
 ];
 
 // Which check a path needs. The author side takes the passphrase (the web app today) or a
-// Google sign-in (the phone, from Hacksgiving on); the job routes take Google only.
-async function gate(url: URL, request: Request, env: Env): Promise<{ ok: true; owner: string } | { ok: false; res: Response }> {
+// Google sign-in (the phone, from Hacksgiving on); the job routes and private pages take Google
+// only. `fetchKeys` is for the tests, which sign tokens with their own key.
+export async function gate(
+  url: URL,
+  request: Request,
+  env: Env,
+  fetchKeys?: FetchKeys,
+): Promise<{ ok: true; owner: string } | { ok: false; res: Response }> {
   const p = url.pathname;
   const auth = request.headers.get("authorization");
   if (p.startsWith("/api/agent/")) {
     const g = await agentGate(auth, env);
     return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
   }
-  if (p === "/api/me" || p === "/api/devices" || p === "/api/jobs" || p.startsWith("/api/jobs/")) {
-    const g = await userGate(auth, env);
+  if (p === "/api/me" || p === "/api/devices" || p === "/api/jobs" || p.startsWith("/api/jobs/") || p.startsWith("/api/private/")) {
+    const g = await userGate(auth, env, fetchKeys);
     return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
   }
   if (p.startsWith("/api/author/")) {
     if (auth && !request.headers.has("x-author-passphrase")) {
-      const g = await userGate(auth, env);
+      const g = await userGate(auth, env, fetchKeys);
       return g.ok ? { ok: true, owner: g.email } : { ok: false, res: json({ error: g.error }, g.status) };
     }
     const g = await authorGate(url, request.headers.get("x-author-passphrase"), env.AUTHOR_PASSPHRASE);
@@ -135,9 +147,10 @@ export default {
     return json({ error: "Not found." }, 404);
   },
 
-  // The Worker's cron triggers (wrangler.jsonc > triggers): the twice-weekly scan and the daily nudge.
+  // The Worker's cron triggers (wrangler.jsonc > triggers): the twice-weekly scan, the daily nudge
+  // and the Friday note.
   async scheduled(event, env, ctx) {
-    const work = event.cron === SCAN_CRON ? startScan(env).then((l) => [l]) : event.cron === NUDGE_CRON ? sendNudges(env) : Promise.resolve([`unknown cron ${event.cron}`]);
+    const work = cronWork(event.cron, env);
     ctx.waitUntil(work.then((lines) => lines.forEach((l) => console.log(`[${event.cron}] ${l}`))));
   },
 } satisfies ExportedHandler<Env>;

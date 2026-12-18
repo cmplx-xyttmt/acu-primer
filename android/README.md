@@ -23,7 +23,12 @@ Five tabs along the bottom:
 - **Games**: Hand, Patience and Sprint, from `forgetting/games-research.html`. A game answer counts
   toward the schedule only when the card is due; otherwise it's practice. Patience is always practice.
 - **Stats**: Known and Recall (last 14 days) per deck and in total, from `GET /api/author/cards/stats`,
-  cached for offline.
+  cached for offline. At the bottom, a quiet "Note to self" link.
+
+**Note to self** is a private page (`GET /api/private/pages/note-to-self`, Google sign-in only)
+shown in a WebView with JavaScript off (`ui/NoteScreen.kt`). It opens from a push every Friday at
+19:00 Kampala time, or from the link on the Stats tab. The last copy is saved on the phone, so it
+opens offline, and signing out deletes it.
 
 Kotlin, Jetpack Compose and Material 3, one Gradle module, no networking library
 (HttpURLConnection and org.json, both built into Android).
@@ -37,7 +42,7 @@ Kotlin, Jetpack Compose and Material 3, one Gradle module, no networking library
 - `Markup.kt`: splits card text into prose, `inline code` and fenced blocks.
 - `Store.kt`: settings, the card cache, the outbox, the stats cache, this phone's last 14 days of
   reviews (for the games), Sprint's best, JSON conversion.
-- `Api.kt`: the three HTTP calls.
+- `Api.kt`: the HTTP calls.
 - `RecallViewModel.kt`: the app's state, the sync logic, and navigation: `Screen` is a sealed
   interface in the state (a tab, a deck session or a game), and `MainActivity` switches on it.
 - `ui/`: the theme (the Notebook colours), `CardFace.kt` (one card and its answer controls, shared by

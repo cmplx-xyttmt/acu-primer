@@ -35,6 +35,7 @@ import xyz.cmplx.recall.ui.GameScreen
 import xyz.cmplx.recall.ui.GamesScreen
 import xyz.cmplx.recall.ui.JobDetailScreen
 import xyz.cmplx.recall.ui.JobsScreen
+import xyz.cmplx.recall.ui.NoteScreen
 import xyz.cmplx.recall.ui.Notes
 import xyz.cmplx.recall.ui.RecallTheme
 import xyz.cmplx.recall.ui.ReviewScreen
@@ -103,6 +104,11 @@ class MainActivity : ComponentActivity() {
                         vm.selectTab(Tab.REVIEW)
                         openFromPush = null
                     }
+                    // The Friday 19:00 "Note to self" push.
+                    if (openFromPush == "note" && state.configured) {
+                        vm.openNote(Tab.REVIEW)
+                        openFromPush = null
+                    }
                 }
 
                 // The token ran out or the server refused it: renew it without any UI if possible.
@@ -154,7 +160,7 @@ class MainActivity : ComponentActivity() {
                             Tab.JOBS -> JobsScreen(state, onOpen = vm::openJob, onRefresh = vm::loadJobs, modifier = body)
                             Tab.DECKS -> DecksScreen(state, onStart = vm::startSession, onRefresh = vm::loadStats, modifier = body)
                             Tab.GAMES -> GamesScreen(onStart = vm::startGame, modifier = body)
-                            Tab.STATS -> StatsScreen(state, onRefresh = vm::loadStats, modifier = body)
+                            Tab.STATS -> StatsScreen(state, onRefresh = vm::loadStats, onNote = { vm.openNote(Tab.STATS) }, modifier = body)
                         }
                         is Screen.Session -> SessionScreen(
                             run = screen.run,
@@ -177,6 +183,7 @@ class MainActivity : ComponentActivity() {
                             onSend = { vm.diveSend(screen.id, it) },
                             modifier = body,
                         )
+                        is Screen.Note -> NoteScreen(state, onBack = { vm.back() }, modifier = body)
                         is Screen.Game -> GameScreen(
                             play = screen.play,
                             decks = state.decks,

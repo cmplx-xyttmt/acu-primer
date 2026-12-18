@@ -59,11 +59,23 @@ class Api(baseUrl: String, private val idToken: String?, private val passphrase:
         return (0 until steps.length()).map { steps.getJSONObject(it).optString("text") }
     }
 
+    /** A private page's HTML (the note to self). Google sign-in only: the passphrase gets a 401. */
+    fun getPage(slug: String): String = requestText("GET", "/api/private/pages/$slug", null, accept = "text/html")
+
     /** Registers this phone's push token for the signed-in account. */
     fun registerDevice(token: String): JSONObject =
         request("POST", "/api/devices", JSONObject().put("token", token).put("platform", "android"))
 
-    private fun request(method: String, path: String, body: JSONObject?, readTimeoutMs: Int = 20_000): JSONObject {
+    private fun request(method: String, path: String, body: JSONObject?, readTimeoutMs: Int = 20_000): JSONObject =
+        JSONObject(requestText(method, path, body, readTimeoutMs))
+
+    private fun requestText(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        readTimeoutMs: Int = 20_000,
+        accept: String = "application/json",
+    ): String {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -71,7 +83,7 @@ class Api(baseUrl: String, private val idToken: String?, private val passphrase:
             conn.readTimeout = readTimeoutMs
             if (idToken != null) conn.setRequestProperty("authorization", "Bearer $idToken")
             else conn.setRequestProperty("x-author-passphrase", passphrase)
-            conn.setRequestProperty("accept", "application/json")
+            conn.setRequestProperty("accept", accept)
             if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("content-type", "application/json")
@@ -85,7 +97,7 @@ class Api(baseUrl: String, private val idToken: String?, private val passphrase:
                 val msg = runCatching { JSONObject(text).optString("error") }.getOrNull().orEmpty()
                 throw ApiError(status, msg.ifEmpty { "HTTP $status" })
             }
-            return JSONObject(text)
+            return text
         } finally {
             conn.disconnect()
         }

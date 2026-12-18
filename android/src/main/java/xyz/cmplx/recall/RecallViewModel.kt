@@ -43,6 +43,8 @@ sealed interface Screen {
     data class JobDetail(val id: String) : Screen
     /** The deep dive on one job: a chat with the agent on the Sprite, then the gap plan. */
     data class DiveChat(val id: String) : Screen
+    /** The private note to self, a page from the server shown in a WebView. Back returns to `from`. */
+    data class Note(val from: Tab) : Screen
 }
 
 /** A deck session in progress (CONTRACT.md > Deck sessions). */
@@ -132,6 +134,11 @@ data class UiState(
     /** What the agent has done so far in the running turn ("Searching the web: ..."), newest last. */
     val diveSteps: List<String> = emptyList(),
     val diveError: String? = null,
+    // --- the note to self ---
+    /** The note's HTML: the copy saved on this phone, replaced by the server's when it loads. */
+    val noteHtml: String? = null,
+    val noteLoading: Boolean = false,
+    val noteMessage: String? = null,
 ) {
     /** The sign-in screen shows when nobody is set up, or a silent renewal failed. */
     val showSignIn: Boolean get() = !configured || signInError != null
@@ -211,6 +218,8 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
         loadJobs()
         registerPush()
+        // The note screen was waiting for a fresh token.
+        if (_state.value.screen is Screen.Note) loadNote()
     }
 
     /**
@@ -237,7 +246,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut() {
         store.signOut()
-        _state.update { it.copy(configured = store.configured, email = null, editingSettings = false) }
+        _state.update { it.copy(configured = store.configured, email = null, editingSettings = false, noteHtml = null) }
     }
 
     /**
@@ -324,6 +333,7 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.Game -> if (s.play.done) closeGame() else stopGame()
             is Screen.JobDetail -> selectTab(Tab.JOBS)
             is Screen.DiveChat -> openJob(s.id)
+            is Screen.Note -> selectTab(s.from)
             is Screen.Home -> if (s.tab != Tab.REVIEW) selectTab(Tab.REVIEW) else return false
         }
         return true
@@ -398,6 +408,49 @@ class RecallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openJob(id: String) = _state.update { it.copy(screen = Screen.JobDetail(id)) }
+
+    // --- the note to self ---------------------------------------------------------------------
+
+    /**
+     * Opens the note: from the Friday push, or from the bottom of the Stats tab. Shows the copy saved
+     * on this phone at once, then fetches the server's and saves it, so it opens offline next time.
+     */
+    fun openNote(from: Tab) {
+        _state.update { it.copy(screen = Screen.Note(from), noteMessage = null) }
+        viewModelScope.launch {
+            val saved = withContext(disk) { runCatching { store.loadNote() }.getOrNull() }
+            if (saved != null && _state.value.noteHtml == null) _state.update { it.copy(noteHtml = saved) }
+            loadNote()
+        }
+    }
+
+    private fun loadNote() {
+        if (store.idToken == null) {
+            _state.update { it.copy(noteMessage = "Sign in with Google (Settings) to load the note.") }
+            return
+        }
+        if (!tokenOk()) return // signedIn() calls this again with the new token
+        viewModelScope.launch {
+            _state.update { it.copy(noteLoading = true) }
+            try {
+                val html = withContext(Dispatchers.IO) { api().getPage("note-to-self") }
+                withContext(disk) { store.saveNote(html) }
+                _state.update { it.copy(noteHtml = html, noteMessage = null) }
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) _state.update { it.copy(needsSignIn = true) }
+                _state.update {
+                    it.copy(noteMessage = when {
+                        e is ApiError && e.status == 401 -> "Signing in again…"
+                        e is ApiError && e.status == 404 -> "The note isn't on the server yet."
+                        e is ApiError -> "Server error ${e.status}: ${e.message}"
+                        e is IOException -> if (it.noteHtml != null) "Offline. Showing the copy saved on this phone." else "Offline, and no copy saved on this phone yet."
+                        else -> "Couldn't load the note: ${e.message}"
+                    })
+                }
+            }
+            _state.update { it.copy(noteLoading = false) }
+        }
+    }
 
     // --- deep dives ---------------------------------------------------------------------------
 

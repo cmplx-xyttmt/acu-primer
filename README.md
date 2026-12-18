@@ -130,14 +130,34 @@ path.
 
 - `/api/author/*` (authoring and Recall): the author passphrase in an `x-author-passphrase`
   header (the web app), or a Google ID token (the phone).
-- `/api/jobs*`, `/api/me`, `/api/devices`: a Google ID token for one of `GOOGLE_CLIENT_IDS`,
-  whose email is in `ALLOWED_EMAILS` (`userGate`).
+- `/api/jobs*`, `/api/me`, `/api/devices`, `/api/private/*`: a Google ID token for one of
+  `GOOGLE_CLIENT_IDS`, whose email is in `ALLOWED_EMAILS` (`userGate`). The passphrase doesn't
+  open these.
 - `/api/agent/*`: `AGENT_API_KEY`, which only the Sprites gateway sends (`agentGate`). The agent
   writes as `AGENT_OWNER`.
 - Everything else (playing lessons, sending answers) is open.
 
 Each check fails closed. If its secrets aren't set, it turns every request away (the author side
 is the one exception: with no passphrase it's open on localhost only, so `npm run dev` works).
+
+## A private page and the Friday push
+
+`GET /api/private/pages/note-to-self` returns a personal note as HTML, only to a signed-in Google
+account in `ALLOWED_EMAILS`. The phone shows it on its own screen and keeps a copy for offline.
+The page lives in the `private_pages` table (`migrations/0011_private_pages.sql`). Its source is
+a file on Isaac's Mac, never in this repo. To load it, or load it again after an edit:
+
+```sh
+npm run note:remote                        # reads ~/Documents/private/note-to-self.html
+npm run note:remote -- other.html --slug=x # another file or slug
+```
+
+The script prints the page's size and a short hash, not its text.
+
+The cron `0 16 * * FRI` (19:00 in Kampala) sends one push, "Note to self", to every registered
+phone. Tapping it opens the note. It's skipped when the page isn't loaded. `POST /api/agent/note`
+sends the same push now, for testing (it needs the agent key, so it goes through the Sprites
+gateway).
 
 ## Run it locally
 
@@ -189,7 +209,7 @@ connection is back.
 ## Check it
 
 ```sh
-npm test       # unit tests: lessons, grading, flow, review paths, book plans, events, Recall, auth, Google tokens, FCM
+npm test       # unit tests: lessons, grading, flow, review paths, book plans, events, Recall, auth, Google tokens, FCM, private pages
 npm run check  # TypeScript and Svelte checks (plain `tsc` misses the Worker and .svelte files)
 ```
 

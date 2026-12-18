@@ -26,6 +26,8 @@ class Store(context: Context) {
     private val statsFile = File(dir, "stats.json")
     private val historyFile = File(dir, "history.json")
     private val jobsFile = File(dir, "jobs.json")
+    // The private note (GET /api/private/pages/note-to-self), so it opens offline. Deleted on sign-out.
+    private val noteFile = File(dir, "note-to-self.html")
 
     // --- settings -------------------------------------------------------------------------
 
@@ -53,7 +55,10 @@ class Store(context: Context) {
             .remove("passphrase").apply()
     }
 
-    fun signOut() = prefs.edit().remove("idToken").remove("email").remove("tokenExp").remove("pushSent").apply()
+    fun signOut() {
+        prefs.edit().remove("idToken").remove("email").remove("tokenExp").remove("pushSent").apply()
+        noteFile.delete()
+    }
 
     /** The push token the server last accepted, so it's only sent again when Firebase changes it. */
     var pushTokenSent: String?
@@ -128,6 +133,12 @@ class Store(context: Context) {
     var sprintBest: Int?
         get() = if (prefs.contains("sprintBest")) prefs.getInt("sprintBest", 0) else null
         set(v) = prefs.edit().apply { if (v == null) remove("sprintBest") else putInt("sprintBest", v) }.apply()
+
+    // --- the private note ------------------------------------------------------------------
+
+    fun loadNote(): String? = read(noteFile)
+
+    fun saveNote(html: String) = write(noteFile, html)
 
     private fun read(f: File): String? = if (f.exists()) f.readText() else null
 

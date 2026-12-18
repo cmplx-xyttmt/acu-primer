@@ -22,7 +22,9 @@
     "cards:local": "tsx scripts/push-cards.ts --local",
     "cards:remote": "tsx scripts/push-cards.ts --remote",
     "reviews:local": "tsx scripts/record-reviews.ts --local",
-    "reviews:remote": "tsx scripts/record-reviews.ts --remote"
+    "reviews:remote": "tsx scripts/record-reviews.ts --remote",
+    "note:local": "tsx scripts/push-page.ts --local",
+    "note:remote": "tsx scripts/push-page.ts --remote"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.60.1",

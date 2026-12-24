@@ -5,6 +5,7 @@ interface __BaseEnv_Env {
 	DB: D1Database;
 	DRAFT_MODEL: "claude-opus-5-5";
 	MONTHLY_BUDGET_USD: "15";
+	RECALL_PUSH: "on" | "off";
 	AUTHOR_PASSPHRASE: string;
 	CLAUDE_API_KEY: string;
 }

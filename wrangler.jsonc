@@ -30,6 +30,9 @@
 	"vars": {
 		"DRAFT_MODEL": "claude-opus-5-5",
 		// Claude calls stop for the month once logged spend reaches this many dollars.
-		"MONTHLY_BUDGET_USD": "15"
+		"MONTHLY_BUDGET_USD": "15",
+		// The daily 08:00 Recall push: "on" or "off". Off since Dec 24 2026, while Recall is paused.
+		// The jobs nudge at the same time isn't affected. After changing it: npm run deploy.
+		"RECALL_PUSH": "off"
 	}
 }

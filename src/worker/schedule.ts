@@ -5,7 +5,8 @@
 //     jobs, sends the "scan finished" push through /api/agent/notify.
 //   Every day 05:00 UTC (08:00 in Kampala): the learning nudge. One push, only when there's something
 //     to do: a deep dive left half done, or jobs the agent picked for a dive that haven't had one.
-//     Same time, a second push for Recall when cards are due (forgetting/GRILL.md, Dec 1 2026).
+//     Same time, a second push for Recall when cards are due (forgetting/GRILL.md, Dec 1 2026),
+//     unless RECALL_PUSH is "off" in wrangler.jsonc.
 //   Fridays 16:00 UTC (19:00 in Kampala): "Note to self". One push to every phone, which opens the
 //     private note-to-self page in the app (routes/pages.ts). Sent only when the page is loaded.
 //
@@ -101,6 +102,7 @@ export async function sendNudges(env: Env): Promise<string[]> {
     if (gone.length) await env.DB.batch(gone.map((t) => env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(t)));
     lines.push(`${owner}: "${nudge.title}" to ${sent.filter((s) => s.ok).length} of ${tokens.length}`);
   }
+  if (env.RECALL_PUSH === "off") return [...lines, "recall: push turned off (RECALL_PUSH)"];
   const recall = await recallNudge(env, localDay());
   const tokens = results.map((r) => r.token);
   if (!recall) lines.push("recall: nothing due");

@@ -137,7 +137,8 @@ export async function publicSubjects(db: D1Database): Promise<SubjectCard[]> {
   ]);
   return subjects.results
     .map((s) => ({ slug: s.slug, title: s.title, overview: s.overview, chapters: cards.filter((c) => c.subjectId === s.id).map(({ subjectId: _, ...c }) => c) }))
-    .filter((s) => s.chapters.length > 0);
+    // The job agent's gap lessons are personal: reachable by direct link (the phone opens them), not listed.
+    .filter((s) => s.slug !== "job-gaps" && s.chapters.length > 0);
 }
 
 /** A subject's page: its overview and its visible chapters. */
